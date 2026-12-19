@@ -4,6 +4,7 @@ services:
     runtime: docker
     plan: free
     region: singapore
+    branch: render-finget
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
