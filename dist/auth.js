@@ -37,6 +37,9 @@ function renderAuth(){
  else box.innerHTML=""
 }
 function toggleAuthMenu(){const m=document.getElementById("authMenu");if(m)m.hidden=!m.hidden}
+// Close the account menu when clicking elsewhere or pressing Escape.
+document.addEventListener("click",e=>{const m=document.getElementById("authMenu");if(m&&!m.hidden&&!e.target.closest("#authBox"))m.hidden=true});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){const m=document.getElementById("authMenu");if(m)m.hidden=true}});
 function drawGoogleButton(){
  if(!window.google||!google.accounts||!document.getElementById("gBtn"))return;
  google.accounts.id.initialize({client_id:googleId,callback:onGoogle,auto_select:false,ux_mode:"popup"});

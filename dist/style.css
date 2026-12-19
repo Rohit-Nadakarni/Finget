@@ -37,3 +37,4 @@
 @media(max-width:600px){.ret-hero,.ret-stats{grid-template-columns:1fr}.auth-name{display:none}}
 .voice-lang{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:#fff;font:inherit;color:var(--ink)}.story-actions{flex-wrap:wrap;align-items:center}
 .hist-row{display:block;text-align:left;width:100%;padding:6px 0}
+.auth-menu[hidden]{display:none!important}
