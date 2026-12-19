@@ -120,7 +120,7 @@ function yearsTable(sim){
 }
 function planPanel(){
  const sim=simulate(),v=verdict(sim),V=VERDICTS[v.key];
- if(v.key==="empty")return '<article class="card plan-verdict '+V.cls+'"><div class="verdict-emoji">'+V.emoji+'</div><div><h2>'+V.title+'</h2><p>'+V.text+'</p></div></article>';
+ if(v.key==="empty")return '<section class="plan-wrap"><article class="card plan-verdict '+V.cls+'"><div class="verdict-emoji">'+V.emoji+'</div><div><h2>'+V.title+'</h2><p>'+V.text+'</p></div></article>'+retirementSection(sim)+'</section>';
  const first=sim.goals.filter(c=>c.first>0.5).sort((a,b)=>a.date-b.date),sumFirst=first.reduce((s,c)=>s+Math.ceil(c.first/100)*100,0),buffer=Math.max(0,sim.spare0-sumFirst);
  const yr2=sim.rows[1]?sim.rows[1].saved/Math.max(1,sim.rows[1].months):0,fixes=v.key==="ontrack"?[]:findFixes(sim);
  const nFunded=sim.goals.filter(c=>c.pct>=99).length;
@@ -173,7 +173,7 @@ function setRetire(key,v){
  renderReport(false);toast("Retirement updated")
 }
 function retirementSection(sim){
- const g=retirementGoal();if(!g)return "";
+ const g=retirementGoal();if(!g)return retirementPreview();
  const age=n(p.age),c=sim.goals.find(x=>x.type==="retirement"),retAge=Math.round(age+n(g.years)),endAge=Math.round(n(g.endAge)||90);
  const inputs='<div class="ret-grid">'+retInput("Retire at age","ret_age",retAge,age+1,90,1,"retireAge")+retInput("Monthly spending wanted (today’s ₹)","ret_cost",g.cost,0,1e7,1000,"cost","What you’d like to live on, in today’s prices.")+retInput("Plan until age","ret_end",endAge,retAge+1,110,1,"endAge","Longer is safer.")+retInput("Saved for retirement already (₹)","ret_saved",g.saved,0,1e9,10000,"saved","Only money set aside for this.")+retInput("Pension / rent at retirement (₹/mo)","ret_pen",g.pension,0,1e7,1000,"pension","In the year you retire’s rupees. Leave 0 if none.")+'</div>';
  if(!c)return '<article class="card ret-card"><h2>🌿 Retirement</h2><p class="sub">Add what you’d like to spend each month in retirement and we’ll work out the corpus you need.</p>'+inputs+'</article>';
@@ -212,3 +212,25 @@ function trackPanel(){
   +(cks.length?'<article class="card"><h2>By goal</h2><div class="goal-glance">'+perGoal+'</div></article><article class="card"><h2>History</h2><div class="table-scroll"><table class="year-table"><thead><tr><th>Month</th><th>Saved</th><th>Planned</th><th></th></tr></thead><tbody>'+[...cks].reverse().slice(0,24).map(k=>{const a=Object.values(k.saved).reduce((x,y)=>x+n(y),0);return '<tr><td>'+k.month+'</td><td>'+rs(a)+'</td><td>'+rs(totalPlan)+'</td><td><button class="textbtn remove" onclick="removeCheckin(\''+k.month+'\')">Remove</button></td></tr>'}).join("")+'</tbody></table></div><p class="small">Planned amounts use this year’s plan. If you change goals later, past months keep what you logged.</p></article>':"")
   +'</section>'
 }
+
+/* ---------- Retirement preview (when it isn't in the plan yet) ---------- */
+function retPreviewGoal(){
+ const age=n(p.age),pv=p.retPreview||{};
+ const retAge=clamp(Math.round(n(pv.age)||60),age+1,90),cost=n(pv.cost)||n(p.expenses)||Math.round(n(p.income)*.5/1000)*1000||30000;
+ const g={...blankGoal("retirement",age),cost,years:retAge-age,endAge:Math.max(90,retAge+5),priority:"Essential",include:true,origin:"Added by you"};
+ return {g,retAge,cost,assumed:!n(pv.cost)}
+}
+function setRetPreview(key,v){p.retPreview={...(p.retPreview||{}),[key]:n(v)};renderReport(false)}
+function addRetirementToPlan(){const {g}=retPreviewGoal();p.goals.push(g);p.timelineReady=true;renderReport(false);toast("Retirement added to your plan")}
+function retirementPreview(){
+ const age=n(p.age);if(!age)return "";
+ const {g,retAge,cost,assumed}=retPreviewGoal(),calc=goalCalc(g,age),I=planInputs(),endAge=Math.round(g.endAge);
+ const corpus=calc.target,todayValue=corpus/Math.pow(1+effInfl(g)/100,n(g.years));
+ return '<article class="card ret-card"><div class="row-between"><h2>🌿 Retirement corpus</h2>'+tag("Not in your plan yet","neutral")+'</div><p class="sub">You didn’t mention retirement, so here’s what it would take. Nothing is added unless you choose.</p>'
+  +'<div class="ret-hero"><div><p class="caption">Corpus you’d need at age '+retAge+'</p><div class="big-number">'+compact(corpus)+'</div><p class="small">About '+compact(todayValue)+' in today’s money · covers age '+retAge+' to '+endAge+'</p></div><div><p class="caption">Spending it supports</p><div class="big-number">'+rs(calc.monthlyAtRetirement)+'<span class="small">/mo</span></div><p class="small">'+rs(cost)+' a month today, with price rises'+(assumed?" (we assumed this from your spending)":"")+'</p></div></div>'
+  +'<div class="ret-grid">'+retInput("Retire at age","rp_age",retAge,age+1,90,1,"__preview_age")+retInput("Monthly spending wanted (today’s ₹)","rp_cost",cost,0,1e7,1000,"__preview_cost","Change it to the lifestyle you want.")+'</div>'
+  +'<p class="small">Returns assumed: about '+clean(effGrowth(g,n(g.years)))+'% a year while saving and '+clean(effPost(g))+'% after retiring ('+riskStyle()+' style). Estimates, before tax.</p>'
+  +'<div class="timeline-actions"><button class="btn primary" onclick="addRetirementToPlan()">Add retirement to my plan</button></div></article>'
+}
+const _setRetire=setRetire;
+setRetire=function(key,v){if(key==="__preview_age")return setRetPreview("age",v);if(key==="__preview_cost")return setRetPreview("cost",v);_setRetire(key,v)};

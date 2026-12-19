@@ -35,3 +35,5 @@
 .auth-menu{position:absolute;right:0;top:46px;z-index:20;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:12px;display:grid;gap:6px;min-width:230px}.auth-menu a.textbtn{text-decoration:none;display:block}
 .ret-card{display:grid;gap:14px}.ret-hero{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ret-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ret-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:10px}.ret-field{display:grid;gap:4px}.ret-field label{font-weight:600;font-size:.9rem}
 @media(max-width:600px){.ret-hero,.ret-stats{grid-template-columns:1fr}.auth-name{display:none}}
+.voice-lang{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:#fff;font:inherit;color:var(--ink)}.story-actions{flex-wrap:wrap;align-items:center}
+.hist-row{display:block;text-align:left;width:100%;padding:6px 0}
