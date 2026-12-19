@@ -1,0 +1,10 @@
+{
+  "name": "finget",
+  "version": "0.1.0",
+  "description": "Finget - a life-first retirement planner for India. Describe your life, swipe your events, see your retirement roadmap.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Finget - plan the life first, then the retirement</title>
+  <meta name="description" content="Describe the life you want. Finget turns it into a retirement plan you can edit.">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/intake.css">
+  <link rel="stylesheet" href="css/lifemap.css">
+  <link rel="stylesheet" href="css/swipe.css">
+  <link rel="stylesheet" href="css/assumptions.css">
+</head>
+<body>
+  <header class="app-head">
+    <div class="brand">Fin<span>get</span></div>
+    <nav id="stepper" class="stepper" aria-label="Steps"></nav>
+    <button class="btn btn-ghost small" id="reset-btn" type="button">Start over</button>
+  </header>
+  <main id="app">
+    <section id="step-basics" class="step" hidden></section>
+    <section id="step-story" class="step" hidden></section>
+    <section id="step-swipe" class="step" hidden></section>
+    <section id="step-map" class="step" hidden>
+      <div id="summary"></div>
+      <div class="map-layout">
+        <div class="map-main">
+          <div id="lifemap"></div>
+          <div id="events"></div>
+        </div>
+        <aside class="map-side">
+          <div id="assumptions"></div>
+          <div id="quick-profile" class="card"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <footer class="app-foot muted small">Finget is a planning tool, not investment advice. Numbers are estimates from the assumptions you can see and edit.</footer>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

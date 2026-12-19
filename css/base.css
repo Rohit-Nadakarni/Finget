@@ -1,0 +1,29 @@
+:root{
+  --bg:#f7f4ee; --card:#ffffff; --ink:#1c2230; --muted:#667085; --line:#e6e0d4;
+  --accent:#1f7a5a; --accent-ink:#ffffff; --accent-soft:#e4f2ec; --accent-2:#4b6bdb; --warn:#d98b1c; --bad:#c8453c;
+  --radius:16px; --shadow:0 1px 2px rgba(28,34,48,.06),0 8px 24px rgba(28,34,48,.06);
+  --font:"Inter","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3{line-height:1.2;margin:0 0 .4em;letter-spacing:-.01em}
+h1{font-size:clamp(1.7rem,4vw,2.4rem)} h2{font-size:1.3rem} h3{font-size:1.05rem}
+p{margin:0 0 .8em} a{color:var(--accent)}
+.muted{color:var(--muted)} .small{font-size:.875rem}
+.row{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1rem 1.2rem;box-shadow:var(--shadow)}
+.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:.6rem 1.1rem;cursor:pointer;transition:transform .12s,box-shadow .12s,background .12s}
+.btn:hover{box-shadow:var(--shadow)} .btn:active{transform:translateY(1px)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:3px solid color-mix(in srgb,var(--accent-2) 55%,transparent);outline-offset:2px}
+.btn-primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)} .btn-primary:hover{background:#186a4d}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--muted)} .btn-ghost:hover{color:var(--ink);box-shadow:none}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;padding:.28rem .7rem;border-radius:999px;background:var(--accent-soft);color:var(--accent);border:1px solid transparent;cursor:default}
+button.chip{cursor:pointer;font:inherit;font-size:.85rem} button.chip:hover{border-color:var(--accent)}
+.field{display:flex;flex-direction:column;gap:.3rem;margin-bottom:.9rem}
+.field>label,.field>.lbl{font-weight:600;font-size:.9rem}
+.field .help{font-size:.8rem;color:var(--muted)}
+input[type=number],input[type=text],select,textarea{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:12px;padding:.6rem .75rem;width:100%}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
