@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DhanPath — Usage (admin)</title><link rel="stylesheet" href="style.css"></head>
+<body><main id="app" style="max-width:860px;margin:0 auto"><h1>Usage dashboard</h1><p class="sub">Anonymous counts only — no plan contents are collected. Visible to the owner account only.</p><div id="out" class="plan-wrap"><p>Loading…</p></div><p><a class="textbtn" href="/">← Back to the app</a></p></main>
+<script>
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+fetch("/api/admin/stats").then(async r=>{
+ const o=document.getElementById("out");
+ if(!r.ok){o.innerHTML='<div class="card"><h2>Admins only</h2><p class="sub">Sign in with the owner Google account in the app first, then open this page again.</p></div>';return}
+ const d=await r.json();
+ const steps=["view_home","story_created","view_review","view_timeline","quick_plan","view_report","checkin"];
+ const label={view_home:"Opened the app",story_created:"Created a life map",view_review:"Reviewed milestones",view_timeline:"Saw the timeline",quick_plan:"Tapped “See my plan now”",view_report:"Saw the plan",checkin:"Logged a check-in"};
+ const top=d.funnel.view_home||1;
+ o.innerHTML='<div class="plan-numbers"><div class="stat"><p class="caption">Visitors</p><div class="medium-number">'+d.visitors+'</div></div><div class="stat"><p class="caption">Signed-in users</p><div class="medium-number">'+d.users.length+'</div></div><div class="stat"><p class="caption">Saved plans</p><div class="medium-number">'+d.savedPlans+'</div></div></div>'
+ +'<div class="card"><h2>Where people go (distinct visitors)</h2><div class="goal-glance">'+steps.map(k=>{const v=d.funnel[k]||0;return '<div class="glance-row"><div class="glance-top"><span>'+label[k]+'</span><b>'+v+'</b></div><div class="bar big"><span style="width:'+Math.round(100*v/top)+'%"></span></div></div>'}).join("")+'</div></div>'
+ +'<div class="card"><h2>Events per day</h2><table class="year-table"><tbody>'+Object.entries(d.perDay).sort().reverse().slice(0,14).map(([k,v])=>'<tr><td>'+k+'</td><td>'+v+'</td></tr>').join("")+'</tbody></table></div>'
+ +'<div class="card"><h2>Users</h2><table class="year-table"><thead><tr><th>Name</th><th>Email</th><th>Last sign-in</th></tr></thead><tbody>'+d.users.map(u=>'<tr><td>'+esc(u.name)+'</td><td>'+esc(u.email)+'</td><td>'+new Date(u.lastLogin).toLocaleString()+'</td></tr>').join("")+'</tbody></table></div>'
+}).catch(()=>{document.getElementById("out").innerHTML="<p>Could not load.</p>"});
+</script></body></html>

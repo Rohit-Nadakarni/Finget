@@ -37,3 +37,11 @@ For voice input, use a compatible browser on localhost or HTTPS and allow microp
 ## Deployment
 
 The `dist` folder can be served by any standard static website host. The export intentionally omits the hosted project's identity, Git metadata and credentials. For a production implementation add a secure backend, model integration, privacy controls, verified datasets, professional review workflows and comprehensive testing.
+
+## Optional AI mode
+
+Run `node server.mjs` (Node 18+) instead of a static server. Put `OPENROUTER_API_KEY=...` (and optionally `OPENROUTER_MODEL=...`) in a `.env` file next to `server.mjs`; `.env` is git-ignored and the key never reaches the browser. Without it the app falls back to the built-in rule-based reader. See `AI_INSTRUCTIONS.md` for the guardrails the model prompt follows.
+
+## Accounts, tracking and admin
+
+`.env` also takes `GOOGLE_CLIENT_ID` (Google sign-in) and `ADMIN_EMAIL` (who may open `/admin.html`). Signed-in users get their plan saved on the server under `data/` (git-ignored) and can delete it from the account menu. Usage analytics are anonymous page/step counts only, with an opt-out in the footer. Google requires `http://localhost:8000` under "Authorized JavaScript origins" for the client ID; it does not accept plain IP addresses.
