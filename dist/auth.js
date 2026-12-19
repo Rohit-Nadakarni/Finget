@@ -14,7 +14,7 @@ function toggleAnalytics(){try{localStorage.setItem("dp-noanalytics",analyticsOn
 function renderFooterPrefs(){
  const f=document.querySelector(".footer");if(!f)return;let b=document.getElementById("analyticsToggle");
  if(!b){b=document.createElement("button");b.id="analyticsToggle";b.className="textbtn";b.onclick=toggleAnalytics;f.appendChild(b)}
- if(googleId&&!document.getElementById("signinNotice")){const n=document.createElement("span");n.id="signinNotice";n.className="small";n.textContent="Signing in saves your name and email so you can come back to your plan. You can delete it any time from your account menu.";f.appendChild(n)}
+ if(googleId&&!document.getElementById("signinNotice")){const n=document.createElement("span");n.id="signinNotice";n.className="small";n.textContent="Signing in saves your name and email, your plan, and the stories you type with the AI’s suggestions (last 50), so you can come back to them. Only you can see them, and you can delete everything from your account menu.";f.appendChild(n)}
  b.textContent="Anonymous usage counts: "+(analyticsOn()?"on":"off")+" (tap to change)"
 }
 // Page views for funnel stats (page name only, never content).
@@ -32,7 +32,7 @@ function authBox(){
 function renderAuth(){
  const box=authBox();
  if(me){
-  box.innerHTML='<button class="auth-user" onclick="toggleAuthMenu()" aria-label="Account menu">'+(me.picture?'<img src="'+esc(me.picture)+'" alt="" referrerpolicy="no-referrer">':'<span class="auth-initial">'+esc((me.name||me.email||"?")[0])+'</span>')+'<span class="auth-name">'+esc((me.name||me.email).split(" ")[0])+'</span></button><div class="auth-menu" id="authMenu" hidden><p class="small">'+esc(me.email)+'</p><p class="small">We keep your name and email so you can return to your plan.</p>'+(cloudSave?'<button class="textbtn" onclick="saveToAccount(true)">Save plan to my account</button>':'<p class="small">Plans are saved in this browser.</p>')+(me.admin?'<a class="textbtn" href="/admin.html">Usage dashboard</a>':"")+'<button class="textbtn" onclick="signOut()">Sign out</button><button class="textbtn remove" onclick="deleteAccount()">Delete my account data</button></div>'
+  box.innerHTML='<button class="auth-user" onclick="toggleAuthMenu()" aria-label="Account menu">'+(me.picture?'<img src="'+esc(me.picture)+'" alt="" referrerpolicy="no-referrer">':'<span class="auth-initial">'+esc((me.name||me.email||"?")[0])+'</span>')+'<span class="auth-name">'+esc((me.name||me.email).split(" ")[0])+'</span></button><div class="auth-menu" id="authMenu" hidden><p class="small">'+esc(me.email)+'</p><p class="small">We keep your name, email, plan and your last 50 stories with the AI’s suggestions. Only you can see them.</p>'+(cloudSave?'<button class="textbtn" onclick="saveToAccount(true)">Save plan to my account</button>':'<p class="small">Plans are saved in this browser.</p>')+(me.admin?'<a class="textbtn" href="/admin.html">Usage dashboard</a>':"")+'<button class="textbtn" onclick="signOut()">Sign out</button><button class="textbtn remove" onclick="deleteAccount()">Delete my account data</button></div>'
  }else if(googleId){box.innerHTML='<div id="gBtn"></div>';drawGoogleButton()}
  else box.innerHTML=""
 }
@@ -53,7 +53,7 @@ function loadGoogle(){
 async function onGoogle(resp){
  try{
   const r=await fetch("/api/auth/google",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential:resp.credential})});
-  if(!r.ok)throw new Error();me=(await r.json()).user;renderAuth();track("signin");toast("Signed in as "+(me.name||me.email));if(cloudSave)await loadAccountPlan()
+  if(!r.ok)throw new Error();me=(await r.json()).user;renderAuth();track("signin");toast("Signed in as "+(me.name||me.email));if(cloudSave){await loadAccountPlan();loadStories()}
  }catch{toast("Sign-in failed. Please try again.")}
 }
 async function signOut(){try{await fetch("/api/auth/logout",{method:"POST"})}catch{}me=null;track("signout");renderAuth();if(window.google&&google.accounts)google.accounts.id.disableAutoSelect();toast("Signed out")}
@@ -63,7 +63,7 @@ async function deleteAccount(){
 }
 
 /* ---------- Plan sync + memory ---------- */
-let accountHistory=[];
+let accountHistory=[],storyHistory=[];
 function openPlan(plan){
  p={...blank(),...plan};demo=false;
  if(p.planComplete){tab="plan";pickedDetails=false;renderReport()}
@@ -84,12 +84,32 @@ async function restoreSession(i){
  if(!confirm("Open this earlier plan? Your current plan is kept in your history."))return;
  try{const r=await fetch("/api/plan?h="+i);if(!r.ok)throw new Error();const j=await r.json();openPlan(j.plan);toast("Earlier plan restored")}catch{toast("Could not open that plan")}
 }
+async function loadStories(){
+ if(!me||!cloudSave){storyHistory=[];return}
+ try{const r=await fetch("/api/history");if(r.ok)storyHistory=(await r.json()).items||[]}catch{}
+ if(page==="home")storyHome()
+}
+async function fetchStory(i){const r=await fetch("/api/history?i="+i);if(!r.ok)throw new Error();return r.json()}
+async function useStory(i){
+ try{const e=await fetchStory(i);const el=document.getElementById("storyInput");if(el){el.value=e.prompt;storyChanged(e.prompt);el.focus();toast("Story added. Edit it or create a life map.")}}catch{toast("Could not open that story")}
+}
+async function viewStory(i){
+ try{
+  const e=await fetchStory(i),o=e.output||{},ev=(o.events||[]).map(x=>"<li><b>"+esc(x.name)+"</b> — in "+esc(x.yearsFromNow)+" yrs"+(x.costToday!=null?", about "+esc(compact(x.costToday)):"")+(x.custom?" (AI estimate)":"")+"</li>").join("");
+  const as=(o.assumptions||[]).map(x=>"<li>"+esc(x.label)+(x.value&&x.value!=="null"?": "+esc(x.value):"")+" — "+esc(x.reason)+"</li>").join("");
+  const d=$("help");d.innerHTML='<div class="dialog-card"><h2>'+esc(new Date(e.at).toLocaleString())+'</h2><p class="caption">Your story</p><p>'+esc(e.prompt)+'</p><p class="caption">What the AI suggested</p><ul class="talk-list">'+(ev||"<li>No events</li>")+'</ul>'+(as?'<p class="caption">Its assumptions</p><ul class="talk-list">'+as+'</ul>':"")+'<button class="btn secondary" onclick="document.getElementById(\'help\').close()">Close</button></div>';d.showModal()
+ }catch{toast("Could not open that result")}
+}
 // Previous sessions list on the home screen for signed-in users.
 const _homeHist=storyHome;
 storyHome=function(){
  _homeHist();
- if(!me||!accountHistory.length)return;
- const aside=document.querySelector(".story-aside");if(!aside||document.getElementById("histBox"))return;
+ if(!me)return;
+ const aside=document.querySelector(".story-aside");if(!aside)return;
+ if(storyHistory.length&&!document.getElementById("storyBox")){const sb=document.createElement("div");sb.id="storyBox";sb.className="note";
+  sb.innerHTML='<strong>Your earlier stories</strong><p class="small">Only you can see these.</p>'+storyHistory.slice(0,8).map((h,i)=>'<div class="story-row"><p class="small"><b>'+esc(new Date(h.at).toLocaleDateString())+'</b> — '+esc(h.prompt)+(h.prompt.length>=240?"…":"")+'</p><button class="textbtn" onclick="useStory('+i+')">Use again</button><button class="textbtn" onclick="viewStory('+i+')">See AI result</button></div>').join("");
+  aside.prepend(sb)}
+ if(!accountHistory.length||document.getElementById("histBox"))return;
  const b=document.createElement("div");b.id="histBox";b.className="note";
  b.innerHTML='<strong>Your earlier plans</strong>'+accountHistory.map((h,i)=>'<button class="textbtn hist-row" onclick="restoreSession('+i+')">'+esc(new Date(h.at).toLocaleDateString())+' — '+esc(h.label||"Saved plan")+'</button>').join("");
  aside.prepend(b)
@@ -113,6 +133,6 @@ const _stSync=showTimeline;showTimeline=function(s){_stSync(s);scheduleSync()};
   const cfg=await (await fetch("/api/health")).json();googleId=cfg.auth===false?null:(cfg.googleClientId||null);cloudSave=cfg.storage!==false;
   const m=await (await fetch("/api/me")).json();me=m.user;
   renderAuth();renderFooterPrefs();
-  if(me&&cloudSave)loadAccountPlan();else if(googleId)loadGoogle()
+  if(me&&cloudSave){loadAccountPlan();loadStories()}else if(googleId)loadGoogle()
  }catch{}
 })();

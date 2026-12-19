@@ -38,3 +38,4 @@
 .voice-lang{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:#fff;font:inherit;color:var(--ink)}.story-actions{flex-wrap:wrap;align-items:center}
 .hist-row{display:block;text-align:left;width:100%;padding:6px 0}
 .auth-menu[hidden]{display:none!important}
+.story-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;border-top:1px solid var(--line);padding:8px 0}.story-row p{flex-basis:100%;margin:0}.dialog-card{display:grid;gap:8px;padding:6px;max-width:560px}

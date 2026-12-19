@@ -103,6 +103,7 @@ function send(res, code, body, type = "application/json") {
 const dataDir = path.join(root, "data");
 const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
+const HISTORY_MAX = 50; // most recent prompts + AI outputs kept per signed-in user
 const day = () => new Date().toISOString().slice(0, 10);
 async function redis(cmds) {
   const r = await fetch(REDIS_URL + "/pipeline", { method: "POST", headers: { Authorization: "Bearer " + REDIS_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(cmds), signal: AbortSignal.timeout(8000) });
@@ -116,7 +117,9 @@ const redisDB = {
   async saveUser(g) { await redis([["HSETNX", "u:" + g.sub, "created", Date.now()], ["HSET", "u:" + g.sub, "email", g.email, "name", g.name, "picture", g.picture, "lastLogin", Date.now()], ["HINCRBY", "u:" + g.sub, "logins", 1], ["SADD", "users", g.sub]]); },
   async getPlan(sub) { const [v] = await redis([["GET", "plan:" + sub]]); return v ? JSON.parse(v) : null; },
   async putPlan(sub, obj) { await redis([["SET", "plan:" + sub, JSON.stringify(obj)], ["SADD", "plans", sub], ["HSET", "u:" + sub, "planUpdated", Date.now()]]); },
-  async delUser(sub) { await redis([["DEL", "plan:" + sub], ["DEL", "u:" + sub], ["SREM", "users", sub], ["SREM", "plans", sub]]); },
+  async delUser(sub) { await redis([["DEL", "plan:" + sub], ["DEL", "u:" + sub], ["DEL", "h:" + sub], ["SREM", "users", sub], ["SREM", "plans", sub]]); },
+  async addHistory(sub, e) { await redis([["LPUSH", "h:" + sub, JSON.stringify(e)], ["LTRIM", "h:" + sub, 0, HISTORY_MAX - 1]]); },
+  async getHistory(sub) { const [l] = await redis([["LRANGE", "h:" + sub, 0, HISTORY_MAX - 1]]); return (l || []).map(x => JSON.parse(x)); },
   async event(name, anon) { const d = day(); await redis([["HINCRBY", "ev:count", name, 1], ["HINCRBY", "ev:day:" + d, "total", 1], ["SADD", "ev:days", d], ["PFADD", "ev:visitors", anon], ["PFADD", "ev:f:" + name, anon]]); },
   async stats() {
     const names = [...EVENTS];
@@ -138,7 +141,9 @@ const fileDB = {
   async saveUser(g) { const u = this._read("users.json", {}); const o = u[g.sub] || { created: Date.now(), logins: 0 }; u[g.sub] = { ...o, email: g.email, name: g.name, picture: g.picture, lastLogin: Date.now(), logins: (o.logins || 0) + 1 }; this._write("users.json", u); },
   async getPlan(sub) { return this._read(path.join("plans", sub + ".json"), null); },
   async putPlan(sub, obj) { this._write(path.join("plans", sub + ".json"), obj); const u = this._read("users.json", {}); if (u[sub]) { u[sub].planUpdated = Date.now(); this._write("users.json", u); } },
-  async delUser(sub) { const u = this._read("users.json", {}); delete u[sub]; this._write("users.json", u); try { fs.unlinkSync(path.join(dataDir, "plans", sub + ".json")); } catch {} },
+  async delUser(sub) { const u = this._read("users.json", {}); delete u[sub]; this._write("users.json", u); for (const f of [path.join("plans", sub + ".json"), path.join("history", sub + ".json")]) { try { fs.unlinkSync(path.join(dataDir, f)); } catch {} } },
+  async addHistory(sub, e) { const f = path.join("history", sub + ".json"); this._write(f, [e, ...this._read(f, [])].slice(0, HISTORY_MAX)); },
+  async getHistory(sub) { return this._read(path.join("history", sub + ".json"), []); },
   async event(name, anon) { fs.appendFileSync(path.join(dataDir, "events.jsonl"), JSON.stringify({ t: Date.now(), a: anon, n: name }) + "\n"); },
   async stats() {
     let lines = []; try { lines = fs.readFileSync(path.join(dataDir, "events.jsonl"), "utf8").trim().split("\n").slice(-100000); } catch {}
@@ -148,7 +153,7 @@ const fileDB = {
   }
 };
 const noDB = { kind: null, enabled: false };
-if (!ON_VERCEL) fs.mkdirSync(path.join(dataDir, "plans"), { recursive: true });
+if (!ON_VERCEL) { fs.mkdirSync(path.join(dataDir, "plans"), { recursive: true }); fs.mkdirSync(path.join(dataDir, "history"), { recursive: true }); }
 const db = REDIS_URL && REDIS_TOKEN ? redisDB : ON_VERCEL ? noDB : fileDB;
 const STORAGE = db.enabled;
 export const _db = db; // exported for tests
@@ -267,6 +272,14 @@ export async function handle(req, res) {
       return send(res, 200, await db.stats());
     }
 
+    if (url.pathname === "/api/history") { // a signed-in user's own earlier prompts and AI outputs
+      if (!db.enabled) return send(res, 501, { error: "History is not enabled on this deployment" });
+      const u = sessionUser(req); if (!u) return send(res, 401, { error: "Sign in first" });
+      const items = await db.getHistory(u.sub), i = url.searchParams.get("i");
+      if (i !== null) { const e = items[Number(i)]; return send(res, e ? 200 : 404, e || { error: "Not found" }); }
+      return send(res, 200, { items: items.map(e => ({ at: e.at, prompt: String(e.prompt || "").slice(0, 240), events: (e.output && e.output.events || []).length })) });
+    }
+
     if (url.pathname === "/api/interpret") {
       if (req.method !== "POST") return send(res, 405, { error: "POST only" });
       if (!KEY) return send(res, 503, { error: "AI not configured" });
@@ -274,7 +287,9 @@ export async function handle(req, res) {
       try {
         const story = String(JSON.parse(await readBody(req, 20000)).story || "").slice(0, 4000);
         if (story.trim().length < 12) return send(res, 400, { error: "Story too short" });
-        return send(res, 200, await interpret(story));
+        const out = await interpret(story), who = sessionUser(req);
+        if (who && db.enabled) { try { await db.addHistory(who.sub, { at: Date.now(), prompt: story, output: out, model: MODEL }); } catch (e) { console.error("addHistory failed:", e.message); } }
+        return send(res, 200, out);
       } catch (e) { if (e.code === 413) throw e; console.error("interpret failed:", e.message); return send(res, 502, { error: "AI unavailable" }); }
     }
     if (url.pathname.startsWith("/api/")) return send(res, 404, { error: "Not found" });

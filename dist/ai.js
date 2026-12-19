@@ -22,7 +22,7 @@ generateStory=async function(){
  if(aiOn&&txt.length>=12&&txt.length<=4000){
   const btn=document.querySelector(".story-actions .btn.primary");
   if(btn){btn.disabled=true;btn.textContent="Reading your story…"}
-  try{pendingAI=await askAI(txt)}catch(e){toast("AI unavailable — using the built-in reader")}
+  try{pendingAI=await askAI(txt);if(typeof me!=="undefined"&&me&&typeof loadStories==="function")setTimeout(loadStories,800)}catch(e){toast("AI unavailable — using the built-in reader")}
   if(btn){btn.disabled=false;btn.textContent="Create my life map"}
  }
  _generateStoryAI()
