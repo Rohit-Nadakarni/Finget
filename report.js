@@ -13,37 +13,49 @@
     const sign = amount < 0 ? '−' : '';
     const abs = Math.abs(amount);
     const code = String(currency || '').trim().toUpperCase();
-    if (code === 'INR' || code === '₹' || code === 'RS') {
-      if (abs >= 10_000_000) return `${sign}₹${(abs / 10_000_000).toFixed(abs >= 100_000_000 ? 1 : 2).replace(/\.00$/, '')} Cr`;
-      if (abs >= 100_000) return `${sign}₹${(abs / 100_000).toFixed(abs >= 1_000_000 ? 1 : 1).replace(/\.0$/, '')} L`;
+    if (code === 'INR' || code === '₹' || code === 'RS' || !code) {
+      if (abs >= 10_000_000) return `${sign}₹${(abs / 10_000_000).toFixed(2)} Cr`;
+      if (abs >= 100_000) return `${sign}₹${(abs / 100_000).toFixed(2).replace(/\.00$/, '')} L`;
       return `${sign}₹${Math.round(abs).toLocaleString('en-IN')}`;
     }
-    const symbol = code === 'USD' ? '$' : code === 'EUR' ? '€' : code === 'GBP' ? '£' : (code ? `${code} ` : '');
-    if (abs >= 1_000_000) return `${sign}${symbol}${(abs / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
+    const symbol = code === 'USD' ? '$' : code === 'EUR' ? '€' : code === 'GBP' ? '£' : `${code} `;
+    if (abs >= 1_000_000) return `${sign}${symbol}${(abs / 1_000_000).toFixed(2)}M`;
     if (abs >= 1_000) return `${sign}${symbol}${(abs / 1_000).toFixed(abs >= 100_000 ? 0 : 1).replace(/\.0$/, '')}k`;
     return `${sign}${symbol}${Math.round(abs).toLocaleString()}`;
   }
 
+  function unitLabel(currency, tense) {
+    const isInr = String(currency || '').toUpperCase() === 'INR';
+    const unit = isInr ? 'rupees' : String(currency || 'money');
+    return tense === 'future' ? `future ${unit}` : `today’s ${unit}`;
+  }
+
   function parseNumeric(input) {
     if (input === null || input === undefined || input === '') return null;
-    if (typeof input === 'number' && Number.isFinite(input) && input >= 0) return input;
+    if (typeof input === 'number' && Number.isFinite(input)) return input;
     const cleaned = String(input).replace(/,/g, '').trim();
-    const match = /([\d]+(?:\.\d+)?)\s*(cr|crore|crores|lakh|lakhs|lac|lacs|l\b|b\b|billion|m\b|million|k\b|thousand)?/i.exec(cleaned);
+    const match = /(-?[\d]+(?:\.\d+)?)\s*(cr|crore|crores|lakh|lakhs|lac|lacs|l\b|b\b|billion|m\b|million|k\b|thousand)?/i.exec(cleaned);
     if (!match) return null;
     const v = Number(match[1]);
-    return Number.isFinite(v) && v >= 0 ? v : null;
+    if (!Number.isFinite(v)) return null;
+    const unit = (match[2] || '').toLowerCase();
+    if (unit === 'cr' || unit === 'crore' || unit === 'crores') return v * 10_000_000;
+    if (unit === 'lakh' || unit === 'lakhs' || unit === 'lac' || unit === 'lacs' || unit === 'l') return v * 100_000;
+    if (unit === 'b' || unit === 'billion') return v * 1_000_000_000;
+    if (unit === 'm' || unit === 'million') return v * 1_000_000;
+    if (unit === 'k' || unit === 'thousand') return v * 1_000;
+    return v;
   }
 
   function findMissingFields(profile) {
     const missing = [];
     const p = profile || {};
     if (!Number.isFinite(Number(p.current_age)) || Number(p.current_age) <= 0) missing.push('current_age');
-    if (!Number.isFinite(Number(p.target_retirement_age)) || Number(p.target_retirement_age) <= Number(p.current_age || 0)) {
-      missing.push('target_retirement_age');
-    }
-    if (parseNumeric(p.income) === null) missing.push('income');
-    if (parseNumeric(p.savings) === null) missing.push('savings');
-    if (parseNumeric(p.expenses) === null) missing.push('expenses');
+    if (!Number.isFinite(Number(p.target_retirement_age)) || Number(p.target_retirement_age) <= 0) missing.push('target_retirement_age');
+    if (parseNumeric(p.monthly_income ?? p.income) === null) missing.push('monthly_income');
+    if (parseNumeric(p.monthly_expenses ?? p.expenses) === null) missing.push('monthly_expenses');
+    if (parseNumeric(p.monthly_investment) === null) missing.push('monthly_investment');
+    if (parseNumeric(p.liquid_investments ?? p.savings) === null) missing.push('liquid_investments');
     if (p.retirement_style !== 'scale_back' && p.retirement_style !== 'double_down') missing.push('retirement_style');
     if (!['low', 'medium', 'high'].includes(p.risk_appetite)) missing.push('risk_appetite');
     if (!String(p.place || '').trim()) missing.push('place');
@@ -51,7 +63,7 @@
     return missing;
   }
 
-  function renderReadinessGauge(score, container) {
+  function renderReadinessGauge(score, container, planEndAge = 95) {
     if (!container) return;
     container.replaceChildren();
     const clamped = Math.max(0, Math.min(100, score));
@@ -67,8 +79,8 @@
     const defs = svgEl('defs');
     const grad = svgEl('linearGradient', { id: 'fgGaugeGrad', x1: '0%', y1: '0%', x2: '100%', y2: '0%' });
     grad.append(
-      svgEl('stop', { offset: '0%', 'stop-color': score >= 95 ? '#2e6f4e' : '#8b120c' }),
-      svgEl('stop', { offset: '100%', 'stop-color': score >= 95 ? '#5ca07a' : '#c89b4f' }),
+      svgEl('stop', { offset: '0%', 'stop-color': score >= 95 ? '#265940' : '#581115' }),
+      svgEl('stop', { offset: '100%', 'stop-color': score >= 95 ? '#4d8a6a' : '#9c7a3d' }),
     );
     defs.append(grad);
     svg.append(defs);
@@ -97,11 +109,11 @@
 
     const num = document.createElement('div');
     num.className = 'gauge-score';
-    num.textContent = `${score}%`;
+    num.textContent = `${Number(score).toFixed(1)}%`;
 
     const label = document.createElement('div');
     label.className = 'gauge-label';
-    label.textContent = 'Funded (age 95 target)';
+    label.textContent = `Funded (age ${planEndAge} target)`;
 
     const badge = document.createElement('span');
     const tier = score >= 100 ? 'strong' : score >= 70 ? 'partial' : 'gap';
@@ -111,46 +123,65 @@
     container.append(svg, num, label, badge);
   }
 
+  function renderFreedomBanner(report) {
+    const banner = document.querySelector('#freedom-banner');
+    if (!banner || !report.freedom) return;
+    const c = report.assumptions.currency;
+    const f = report.freedom;
+    document.querySelector('#freedom-headline').textContent = f.headline;
+    const deltaEl = document.querySelector('#freedom-delta');
+    if (f.deltaYears !== null && f.deltaYears !== 0) {
+      const dir = f.deltaYears > 0 ? `later by ${f.deltaYears}` : `earlier by ${Math.abs(f.deltaYears)}`;
+      deltaEl.textContent = `Freedom Age moved ${dir} ${Math.abs(f.deltaYears) === 1 ? 'year' : 'years'}: ${f.deltaReason || 'updated inputs'}.`;
+    } else if (f.freedomSuccessPct !== null) {
+      deltaEl.textContent = `${f.freedomSuccessPct}% chance your money lasts to age 95 if you retire at ${f.freedomAge}.`;
+    } else {
+      deltaEl.textContent = `Lower spending, save more, or retire later to improve the chance your money lasts to age 95.`;
+    }
+    document.querySelector('#safe-monthly-spend').textContent = `${formatMoney(f.safeMonthlySpend, c)}/mo`;
+    document.querySelector('#liquid-runway').textContent = f.runwayMonths !== null ? `${f.runwayMonths} mo` : '—';
+    banner.hidden = false;
+  }
+
   function renderKpis(report, container) {
     if (!container) return;
     container.replaceChildren();
     const m = report.metrics;
     const c = report.assumptions.currency;
+    const todayLbl = unitLabel(c, 'today');
+    const futureLbl = unitLabel(c, 'future');
+    const funded = Number(m.fundedPct ?? m.readinessScore).toFixed(1);
     const gapText = m.fundingGap > 0
-      ? `Shortfall of ${formatMoney(m.fundingGap, c)}`
-      : `Surplus of ${formatMoney(Math.abs(m.fundingGap), c)}`;
+      ? `Shortfall of ${formatMoney(m.fundingGap, c)} (${futureLbl})`
+      : `Surplus of ${formatMoney(Math.abs(m.fundingGap), c)} (${futureLbl})`;
 
     const items = [
       {
-        label: 'Required vs. Projected',
+        label: 'Projected vs. Required',
         value: `${formatMoney(m.projectedCorpus, c)} / ${formatMoney(m.requiredCorpus, c)}`,
-        sub: gapText,
+        sub: `${gapText}`,
         accent: m.fundingGap > 0,
       },
       {
-        label: 'Monthly savings needed',
-        value: `${formatMoney(m.monthlySavingsNeeded, c)}/mo`,
-        sub: m.monthlySavingsGap > 0
-          ? `Current: ${formatMoney(m.monthlySavingsCurrent, c)}/mo (+${formatMoney(m.monthlySavingsGap, c)})`
-          : `Current pace (${formatMoney(m.monthlySavingsCurrent, c)}/mo) covers target`,
-        accent: m.monthlySavingsGap > 0,
+        label: 'Extra saving needed',
+        value: `${formatMoney(m.extraMonthlySavingBase ?? Math.max(0, m.monthlySavingsGap), c)}/mo`,
+        sub: `Base (${todayLbl}) · Worst: ${formatMoney(m.extraMonthlySavingWorst ?? 0, c)}/mo`,
+        accent: (m.extraMonthlySavingBase || 0) > 0,
       },
       {
-        label: 'Readiness score',
-        value: `${m.readinessScore}%`,
-        sub: `Base case through age 95 (${report.inputs.retireAge - report.inputs.currentAge} yrs away)`,
+        label: 'Funded score (base)',
+        value: `${funded}%`,
+        sub: `Through age ${report.inputs.planEndAge || 95} (${report.inputs.retireAge - report.inputs.currentAge} yrs to R)`,
       },
       {
         label: 'Corpus depletion age',
         value: m.depletionAgeBase === null ? '100+' : `Age ${m.depletionAgeBase}`,
-        sub: m.depletionAgeBase === null
-          ? 'Funded past age 100 in base case'
-          : `Best: ${m.depletionAgeBest === null ? '100+' : m.depletionAgeBest} · Worst: ${m.depletionAgeWorst === null ? '100+' : m.depletionAgeWorst}`,
+        sub: `Best: ${m.depletionAgeBest === null ? '100+' : m.depletionAgeBest} · Worst: ${m.depletionAgeWorst === null ? '100+' : m.depletionAgeWorst}`,
       },
       {
-        label: 'Monthly income at retirement',
+        label: 'Monthly income at R',
         value: `${formatMoney(m.inflationAdjustedMonthlyIncome, c)}/mo`,
-        sub: `≈ ${formatMoney(m.todayMonthlyIncome, c)}/mo in today’s money`,
+        sub: `${futureLbl} · ${formatMoney(m.todayMonthlyIncome, c)}/mo (${todayLbl})`,
       },
     ];
 
@@ -175,6 +206,8 @@
     if (!container) return;
     container.replaceChildren();
     const c = report.assumptions.currency;
+    const futureLbl = unitLabel(c, 'future');
+    const todayLbl = unitLabel(c, 'today');
     [
       ['best', 'Best case', report.scenarios.best, report.assumptions.best],
       ['base', 'Base case', report.scenarios.base, report.assumptions.base],
@@ -187,20 +220,79 @@
       const title = document.createElement('span');
       title.textContent = label;
       const pct = document.createElement('span');
-      pct.textContent = `${sc.readinessScore}%`;
+      pct.textContent = `${Number(sc.fundedPct ?? sc.readinessScore).toFixed(1)}%`;
       top.append(title, pct);
 
       const corpus = document.createElement('div');
       corpus.className = 'scenario-box__corpus';
-      corpus.textContent = formatMoney(sc.projectedCorpus, c);
+      corpus.textContent = `${formatMoney(sc.projectedCorpus, c)} / ${formatMoney(sc.requiredCorpus, c)}`;
 
       const meta = document.createElement('div');
       meta.className = 'scenario-box__meta';
       const dep = sc.depletionAge === null ? 'Lasts past 100' : `Depletes age ${sc.depletionAge}`;
-      meta.textContent = `${asm.preReturnPct}% / ${asm.postReturnPct}% return · ${asm.inflationPct}% inflation · ${dep}`;
+      meta.textContent = `${futureLbl} · ${asm.preReturnPct}% / ${asm.postReturnPct}% return · ${asm.inflationPct}% infl · ${dep}`;
       box.append(top, corpus, meta);
       container.append(box);
     });
+
+    const affBanner = document.querySelector('#affordability-banner');
+    if (affBanner && report.scenarios.worst?.affordability) {
+      const wa = report.scenarios.worst.affordability;
+      affBanner.hidden = false;
+      affBanner.className = `affordability-banner${wa.affordable ? ' affordability-banner--ok' : ''}`;
+      if (wa.affordable) {
+        affBanner.textContent = `Affordability check: monthly surplus is ${formatMoney(wa.surplus, c)} (${todayLbl}). Worst-case extra saving (${formatMoney(wa.extraMonthlySaving, c)}/mo, ${todayLbl}) fits inside your surplus.`;
+      } else {
+        const alts = [];
+        if (wa.laterRetirementAge) alts.push(`retiring at age ${wa.laterRetirementAge}`);
+        if (wa.lowerMonthlySpend !== null) alts.push(`lowering monthly spend to ${formatMoney(wa.lowerMonthlySpend, c)} (${todayLbl})`);
+        affBanner.textContent = `Affordability check (Worst case): extra saving of ${formatMoney(wa.extraMonthlySaving, c)}/mo (${todayLbl}) exceeds your ${formatMoney(wa.surplus, c)}/mo surplus. Saving alone cannot fix this plan.${alts.length ? ` Alternatives: ${alts.join(' or ')}.` : ''}`;
+      }
+    }
+  }
+
+  function renderGoalsTable(report) {
+    const card = document.querySelector('#goals-plan-card');
+    const wrap = document.querySelector('#goals-table-wrap');
+    if (!card || !wrap) return;
+    const list = Array.isArray(report.goalPlans) ? report.goalPlans : [];
+    if (!list.length) {
+      card.hidden = true;
+      return;
+    }
+    const c = report.assumptions.currency;
+    const todayLbl = unitLabel(c, 'today');
+    const futureLbl = unitLabel(c, 'future');
+    wrap.replaceChildren();
+    const table = document.createElement('table');
+    table.className = 'goals-table';
+    table.innerHTML = `<thead><tr><th>Year</th><th>Goal</th><th>Cost (${todayLbl})</th><th>Inflation</th><th>Future cost (${futureLbl})</th><th>Monthly saving (${todayLbl})</th></tr></thead>`;
+    const tbody = document.createElement('tbody');
+    list.forEach((g) => {
+      const tr = document.createElement('tr');
+      [
+        g.year ?? '—',
+        g.event,
+        formatMoney(g.costToday, c),
+        `${g.inflationPct}%`,
+        formatMoney(g.futureCost, c),
+        `${formatMoney(g.monthlySavingNeeded, c)}/mo`,
+      ].forEach((val, idx) => {
+        const td = document.createElement('td');
+        if (idx === 1 || idx === 5) {
+          const st = document.createElement('strong');
+          st.textContent = String(val);
+          td.append(st);
+        } else {
+          td.textContent = String(val);
+        }
+        tr.append(td);
+      });
+      tbody.append(tr);
+    });
+    table.append(tbody);
+    wrap.append(table);
+    card.hidden = false;
   }
 
   function renderCorpusChart(report, container) {
@@ -264,20 +356,20 @@
     // Milestone event pins along baseline
     report.milestones.filter((ms) => ms.event_type !== 'retirement').forEach((ms) => {
       const mx = xOf(ms.age);
-      svg.append(svgEl('circle', { cx: mx, cy: pad.top + ih, r: 4, fill: '#c43f35', opacity: 0.78 }));
+      svg.append(svgEl('circle', { cx: mx, cy: pad.top + ih, r: 4, fill: '#762126', opacity: 0.78 }));
     });
 
     // Base area fill
     const pathOf = (series) => series.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${xOf(p.age).toFixed(1)} ${yOf(p.corpus).toFixed(1)}`).join(' ');
     const baseArea = `${pathOf(baseS)} L ${xOf(maxAge).toFixed(1)} ${yOf(0).toFixed(1)} L ${xOf(minAge).toFixed(1)} ${yOf(0).toFixed(1)} Z`;
-    svg.append(svgEl('path', { d: baseArea, fill: 'rgba(139, 18, 12, 0.08)' }));
+    svg.append(svgEl('path', { d: baseArea, fill: 'rgba(88, 17, 21, 0.09)' }));
 
     // Best, Base, Worst curves
-    svg.append(svgEl('path', { d: pathOf(worstS), fill: 'none', stroke: '#b86a3a', 'stroke-width': 2, 'stroke-dasharray': '6 4' }));
-    svg.append(svgEl('path', { d: pathOf(bestS), fill: 'none', stroke: '#2e6f4e', 'stroke-width': 2.2, 'stroke-dasharray': '6 4' }));
-    svg.append(svgEl('path', { d: pathOf(baseS), fill: 'none', stroke: '#8b120c', 'stroke-width': 2.8, 'stroke-linecap': 'round' }));
+    svg.append(svgEl('path', { d: pathOf(worstS), fill: 'none', stroke: '#9c5b34', 'stroke-width': 2, 'stroke-dasharray': '6 4' }));
+    svg.append(svgEl('path', { d: pathOf(bestS), fill: 'none', stroke: '#265940', 'stroke-width': 2.2, 'stroke-dasharray': '6 4' }));
+    svg.append(svgEl('path', { d: pathOf(baseS), fill: 'none', stroke: '#581115', 'stroke-width': 2.8, 'stroke-linecap': 'round' }));
     if (bestClipped) {
-      const clipNote = svgEl('text', { x: W - pad.right, y: pad.top - 8, 'text-anchor': 'end', fill: '#245c40', 'font-size': 10 });
+      const clipNote = svgEl('text', { x: W - pad.right, y: pad.top - 8, 'text-anchor': 'end', fill: '#1e4f36', 'font-size': 10 });
       clipNote.textContent = `Best peaks at ${formatMoney(rawBestMax, c)} (scale capped for detail)`;
       svg.append(clipNote);
     }
@@ -286,10 +378,10 @@
     const reqY = yOf(reqVal);
     const projY = yOf(report.metrics.projectedCorpus);
     if (report.metrics.fundingGap > 0) {
-      svg.append(svgEl('line', { x1: rx, y1: reqY, x2: rx, y2: projY, stroke: '#c42018', 'stroke-width': 4, opacity: 0.65 }));
+      svg.append(svgEl('line', { x1: rx, y1: reqY, x2: rx, y2: projY, stroke: '#581115', 'stroke-width': 4, opacity: 0.7 }));
     }
-    svg.append(svgEl('circle', { cx: rx, cy: reqY, r: 5.5, fill: '#fbf7f2', stroke: '#c89b4f', 'stroke-width': 2.5 }));
-    svg.append(svgEl('circle', { cx: rx, cy: projY, r: 5, fill: '#8b120c', stroke: '#fbf7f2', 'stroke-width': 1.5 }));
+    svg.append(svgEl('circle', { cx: rx, cy: reqY, r: 5.5, fill: '#fbf7f2', stroke: '#9c7a3d', 'stroke-width': 2.5 }));
+    svg.append(svgEl('circle', { cx: rx, cy: projY, r: 5, fill: '#581115', stroke: '#fbf7f2', 'stroke-width': 1.5 }));
 
     // Interactive hover guide
     const guide = svgEl('line', { x1: rx, y1: pad.top, x2: rx, y2: pad.top + ih, stroke: '#231a14', 'stroke-width': 1, opacity: 0 });
@@ -348,7 +440,7 @@
     const pct = mc.probability95;
     const r = 44;
     const circ = 2 * Math.PI * r;
-    const ringColor = pct >= 80 ? '#2e6f4e' : pct >= 55 ? '#c89b4f' : '#c42018';
+    const ringColor = pct >= 80 ? '#265940' : pct >= 55 ? '#9c7a3d' : '#581115';
 
     const ring = svgEl('svg', { viewBox: '0 0 112 112', class: 'mc-ring', role: 'img', 'aria-label': `${pct}% probability of success to age 95` });
     ring.append(svgEl('circle', { cx: 56, cy: 56, r, fill: 'none', stroke: '#e6ddd2', 'stroke-width': 12 }));
@@ -367,9 +459,9 @@
     const pills = document.createElement('div');
     pills.className = 'mc-pills';
     [
-      ['Survives to 90', `${mc.probability90}%`],
-      ['Survives to 95', `${mc.probability95}%`],
-      ['Survives to 100', `${mc.probability100}%`],
+      ['Chance lasts to 90', `${mc.probability90}%`],
+      ['Chance lasts to 95', `${mc.probability95}%`],
+      ['Chance lasts to 100', `${mc.probability100}%`],
     ].forEach(([lbl, val]) => {
       const pill = document.createElement('div');
       pill.className = 'mc-pill';
@@ -395,7 +487,7 @@
     const xOf = (age) => pad.left + ((age - minAge) / Math.max(1, maxAge - minAge)) * iw;
     const yOf = (val) => pad.top + ih - (Math.max(0, val) / maxY) * ih;
 
-    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'infographic-svg', role: 'img', 'aria-label': 'Monte Carlo percentile fan chart' });
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'infographic-svg', role: 'img', 'aria-label': 'Range of possible savings outcomes over time' });
     for (let t = 0; t <= 3; t += 1) {
       const val = (maxY * t) / 3;
       const y = yOf(val);
@@ -411,11 +503,11 @@
       return `${top} ${bot} Z`;
     };
 
-    svg.append(svgEl('path', { d: areaBetween('p90', 'p10'), fill: 'rgba(200, 155, 79, 0.22)' }));
-    svg.append(svgEl('path', { d: areaBetween('p75', 'p25'), fill: 'rgba(139, 18, 12, 0.16)' }));
+    svg.append(svgEl('path', { d: areaBetween('p90', 'p10'), fill: 'rgba(156, 122, 61, 0.2)' }));
+    svg.append(svgEl('path', { d: areaBetween('p75', 'p25'), fill: 'rgba(88, 17, 21, 0.16)' }));
     svg.append(svgEl('path', {
       d: bands.map((b, i) => `${i === 0 ? 'M' : 'L'} ${xOf(b.age).toFixed(1)} ${yOf(b.p50).toFixed(1)}`).join(' '),
-      fill: 'none', stroke: '#8b120c', 'stroke-width': 2.2,
+      fill: 'none', stroke: '#581115', 'stroke-width': 2.2,
     }));
 
     const step = (maxAge - minAge) > 40 ? 15 : 10;
@@ -478,9 +570,9 @@
     const callout = document.createElement('div');
     callout.className = 'longevity-callout';
     if (report.longevity.baseSurvivesTo100) {
-      callout.textContent = `Great cushion: in the base case your savings remain positive past age 100 (${report.monteCarlo.probability100}% of Monte Carlo paths also last to 100).`;
+      callout.textContent = `Your savings last beyond age 100 in this estimate. There is a ${report.monteCarlo.probability100}% chance they last that long.`;
     } else {
-      callout.textContent = `To stretch your plan from age 95 to age 100 in the base case, save an extra ${formatMoney(report.longevity.extraMonthlyFor100, c)}/month (adds ${formatMoney(report.metrics.requiredCorpus100 - report.metrics.requiredCorpus, c)} to target corpus).`;
+      callout.textContent = `Your savings may run out around age ${report.metrics.depletionAgeBase}. Planning through age 100 would need about ${formatMoney(report.metrics.requiredCorpus100 - report.metrics.requiredCorpus, c)} more.`;
     }
     container.append(callout);
   }
@@ -580,9 +672,9 @@
     const dtPath = `${gp.map((g, i) => `${i === 0 ? 'M' : 'L'} ${xOf(g.age).toFixed(1)} ${yOf(g.equity + g.debt).toFixed(1)}`).join(' ')} ${[...gp].reverse().map((g) => `L ${xOf(g.age).toFixed(1)} ${yOf(g.equity).toFixed(1)}`).join(' ')} Z`;
     const caPath = `${gp.map((g, i) => `${i === 0 ? 'M' : 'L'} ${xOf(g.age).toFixed(1)} ${yOf(100).toFixed(1)}`).join(' ')} ${[...gp].reverse().map((g) => `L ${xOf(g.age).toFixed(1)} ${yOf(g.equity + g.debt).toFixed(1)}`).join(' ')} Z`;
 
-    svg.append(svgEl('path', { d: caPath, fill: '#d6cdc1' }));
-    svg.append(svgEl('path', { d: dtPath, fill: '#c89b4f' }));
-    svg.append(svgEl('path', { d: eqPath, fill: '#9c2018' }));
+    svg.append(svgEl('path', { d: caPath, fill: '#cfc5b8' }));
+    svg.append(svgEl('path', { d: dtPath, fill: '#a88346' }));
+    svg.append(svgEl('path', { d: eqPath, fill: '#5e1317' }));
 
     [0, 50, 100].forEach((p) => {
       const txt = svgEl('text', { x: pad.left - 8, y: yOf(p) + 4, 'text-anchor': 'end', fill: '#64564c', 'font-size': 10.5 });
@@ -628,7 +720,7 @@
       listEl.append(li);
     });
     if (badgeEl) {
-      badgeEl.textContent = narrative?._source === 'gemma4' ? 'Gemma 4 Briefing' : 'Planning Briefing';
+      badgeEl.textContent = 'Planning summary';
     }
   }
 
@@ -636,14 +728,16 @@
     if (!container) return;
     container.replaceChildren();
     const a = report.assumptions;
-    [
+    const items = [
       `Currency: ${a.currency || '—'}`,
-      `Base return: ${a.base.preReturnPct}% pre / ${a.base.postReturnPct}% post`,
-      `Inflation: ${a.base.inflationPct}% base (${a.best.inflationPct}%–${a.worst.inflationPct}%)`,
-      `Volatility σ: ${a.preVolPct}% pre / ${a.postVolPct}% post`,
-      `Style spend multiplier: ${a.styleMultiplier}×`,
-      'Milestone costs indexed to inflation',
-    ].forEach((text) => {
+      `Plan through age ${a.planEndAge || 95}`,
+      `Base outlook: ${a.base.preReturnPct}% return before retirement, ${a.base.postReturnPct}% after, and ${a.base.inflationPct}% yearly cost increases`,
+      `Lower return outlook: ${a.worst.preReturnPct}% before retirement, ${a.worst.postReturnPct}% after, and ${a.worst.inflationPct}% yearly cost increases`,
+      `Expected ups and downs: ${a.preVolPct}% before retirement and ${a.postVolPct}% after`,
+      `Tax on withdrawals: ${a.withdrawalTaxPct ?? 0}%`,
+      'Your retirement age is estimated from your savings and spending',
+    ];
+    items.forEach((text) => {
       const span = document.createElement('span');
       span.textContent = text;
       container.append(span);
@@ -661,9 +755,11 @@
     document.querySelector('#longevity-commentary').textContent = narrative?.longevity_commentary || '';
     document.querySelector('#allocation-commentary').textContent = narrative?.allocation_commentary || '';
 
-    renderReadinessGauge(report.metrics.readinessScore, document.querySelector('#report-gauge-card'));
+    renderFreedomBanner(report);
+    renderReadinessGauge(report.metrics.fundedPct ?? report.metrics.readinessScore, document.querySelector('#report-gauge-card'), report.inputs.planEndAge || 95);
     renderKpis(report, document.querySelector('#report-kpis'));
     renderScenarioStrip(report, document.querySelector('#scenario-strip'));
+    renderGoalsTable(report);
     renderCorpusChart(report, document.querySelector('#corpus-chart-wrap'));
     renderMonteCarlo(report, document.querySelector('#mc-summary'), document.querySelector('#mc-chart-wrap'));
     renderLongevity(report, document.querySelector('#longevity-panel'));

@@ -18,21 +18,42 @@
     <header class="masthead">
       <div class="container masthead__inner">
         <a class="wordmark" href="#top">Fin Get</a>
-        <a class="masthead__link" href="#story">Start your story <span aria-hidden="true">↗</span></a>
+        <div class="masthead__actions">
+          <div class="clerk-auth" id="clerk-auth" aria-label="Account controls" aria-live="polite"></div>
+          <a class="masthead__link" href="#story">Start your story <span aria-hidden="true">↗</span></a>
+        </div>
       </div>
     </header>
+
+    <nav class="flow-progress" id="flow-progress" aria-label="Retirement plan steps">
+      <div class="flow-progress__top">
+        <button class="flow-back" id="flow-back" type="button" hidden>Back</button>
+        <p class="draft-status" id="draft-status" role="status">Your draft is saved on this device.</p>
+        <button class="flow-clear" id="clear-draft" type="button">Clear my data</button>
+        <button class="flow-clear" id="undo-clear-draft" type="button" hidden>Undo</button>
+      </div>
+      <ol class="flow-progress__steps">
+        <li data-flow-indicator="tell"><span>1</span><span>Tell us</span></li>
+        <li data-flow-indicator="check"><span>2</span><span>Check details</span></li>
+        <li data-flow-indicator="map"><span>3</span><span>Your life map</span></li>
+        <li data-flow-indicator="plan"><span>4</span><span>Your plan</span></li>
+      </ol>
+    </nav>
 
     <main id="top">
       <section class="hero" aria-labelledby="hero-title">
         <div class="container hero__grid">
           <div class="hero__copy">
             <h1 id="hero-title">Your life is more than a number.</h1>
+            <div class="hero__invitation">
+              <p class="hero__lead">Tell us what you hope for. See the moments and costs ahead.</p>
+              <a class="primary-link" href="#story">Begin with your story <span aria-hidden="true">↘</span></a>
+              <p class="hero__assurance"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1.8 14.6 4v4.3c0 3.5-2.3 6.2-5.6 7.9-3.3-1.7-5.6-4.4-5.6-7.9V4L9 1.8Z"/><path d="m6.3 8.8 1.8 1.8 3.8-4"/></svg>Share only what feels comfortable. Rough details are enough.</p>
+            </div>
           </div>
-          <div class="hero__invitation">
-            <p class="hero__lead">Tell us what you hope for. See the moments and costs ahead.</p>
-            <a class="primary-link" href="#story">Begin with your story <span aria-hidden="true">↘</span></a>
-            <p class="hero__assurance"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1.8 14.6 4v4.3c0 3.5-2.3 6.2-5.6 7.9-3.3-1.7-5.6-4.4-5.6-7.9V4L9 1.8Z"/><path d="m6.3 8.8 1.8 1.8 3.8-4"/></svg>Share only what feels comfortable. Rough details are enough.</p>
-          </div>
+          <figure class="hero__visual">
+            <img src="./7.17.24-2024-pension-research-council-symposium-retirement-GettyImages-1453972025.avif" alt="A couple walking hand in hand along the shore at sunset" width="1300" height="884" decoding="async" fetchpriority="high">
+          </figure>
         </div>
         <div class="hero__ornament" aria-hidden="true"><span></span><span></span><span></span></div>
       </section>
@@ -56,7 +77,7 @@
               <h3>Write it, or say it out loud.</h3>
               <span class="sheet-seal" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 4v40M4 24h40M10 10l28 28m0-28L10 38"/><circle cx="24" cy="24" r="15"/></svg></span>
             </div>
-            <p class="story-sheet__intro">Tell your story in your own words. Please include your current age, income source and amount, savings amount and type, usual expenses, retirement style (Scale back or Double down), risk appetite, and where you plan to retire. Rough figures are fine; for money amounts, add currency and say monthly or yearly.</p>
+            <p class="story-sheet__intro">Tell us what life looks like now and what you hope comes next. We’ll help fill in the planning details together.</p>
             <details class="story-guide">
               <summary>See examples for each detail</summary>
               <div class="story-guide__content">
@@ -76,39 +97,69 @@
             </details>
             <form class="story-form" id="story-form" novalidate>
               <label class="visually-hidden" for="life-story">Tell us about the life you hope to live</label>
+              <div class="story-input-choices" aria-label="Choose how to tell your story">
+                <button class="story-input-choice" id="choose-speak" type="button"><span>Speak</span><small>Tell your story aloud</small></button>
+                <button class="story-input-choice is-selected" id="choose-type" type="button" aria-pressed="true"><span>Type</span><small>Write in your own words</small></button>
+              </div>
+              <div class="story-chip-area">
+                <span class="story-chip-area__label">A few helpful details</span>
+                <div class="story-chips" id="story-chips">
+                  <button type="button" class="story-chip" data-story-chip="current_age">Age</button>
+                  <button type="button" class="story-chip" data-story-chip="target_retirement_age">Retire at</button>
+                  <button type="button" class="story-chip" data-story-chip="monthly_income">Income</button>
+                  <button type="button" class="story-chip" data-story-chip="monthly_expenses">Spending</button>
+                  <button type="button" class="story-chip" data-story-chip="liquid_investments">Savings</button>
+                  <button type="button" class="story-chip" data-story-chip="monthly_investment">Investing</button>
+                  <button type="button" class="story-chip" data-story-chip="place">Where you’ll live</button>
+                </div>
+              </div>
+              <button class="try-example" id="try-example" type="button">Try an example</button>
               <div class="textarea-wrap">
-                <textarea id="life-story" name="life-story" minlength="20" placeholder="Start with your age or life stage, where you’d like to live, or the future you imagine…" aria-describedby="story-help story-status" required></textarea>
+                <textarea id="life-story" name="life-story" placeholder="Start with what matters most to you…" aria-describedby="story-help story-status voice-privacy-note"></textarea>
                 <button class="mic-button" id="mic-button" type="button" aria-label="Start audio recording" aria-pressed="false">
                   <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3m-3 0h6"/></svg>
                 </button>
               </div>
               <div class="form-meta"><span id="story-help">Rough amounts are fine. Include your currency and whether each is monthly or yearly.</span><span id="word-count">0 words</span></div>
+              <p class="voice-privacy-note" id="voice-privacy-note">If you speak, ElevenLabs transcribes the audio. Sarvam AI uses the transcript to find life events. You can review it before continuing.</p>
               <details class="profile-drawer" id="profile-drawer">
-                <summary>Add or adjust your financial details directly (optional)</summary>
+                <summary>Add or adjust your financial details directly</summary>
                 <div class="profile-drawer__grid">
                   <label class="profile-field">
                     <span>Current age</span>
-                    <input id="profile-age" type="number" min="1" max="120" inputmode="numeric" placeholder="e.g. 30">
+                    <input id="profile-age" type="number" min="1" max="119" inputmode="numeric" placeholder="e.g. 40">
                   </label>
                   <label class="profile-field">
-                    <span>Target retirement age</span>
-                    <input id="profile-retire-age" type="number" min="18" max="120" inputmode="numeric" placeholder="e.g. 60">
+                    <span>Age you hope to retire</span>
+                    <input id="profile-retire-age" type="number" min="2" max="119" inputmode="numeric" placeholder="e.g. 60">
                   </label>
                   <label class="profile-field">
-                    <span>Income (source &amp; amount)</span>
-                    <input id="profile-income" type="text" placeholder="e.g. Salary, ₹1.2L / month">
+                    <span>Plan through age</span>
+                    <input id="profile-plan-end-age" type="number" min="40" max="120" inputmode="numeric" value="95" placeholder="95">
                   </label>
                   <label class="profile-field">
-                    <span>Current savings</span>
-                    <input id="profile-savings" type="text" placeholder="e.g. ₹18L total">
+                    <span>Take-home monthly income (after tax)</span>
+                    <input id="profile-income" type="text" placeholder="e.g. ₹4L / month">
                   </label>
                   <label class="profile-field">
-                    <span>Usual expenses</span>
-                    <input id="profile-expenses" type="text" placeholder="e.g. ₹55,000 / month">
+                    <span>Usual monthly spending (excluding loan payments)</span>
+                    <input id="profile-expenses" type="text" placeholder="e.g. ₹1L / month">
+                  </label>
+                  <label class="profile-field">
+                    <span>How much do you invest each month?</span>
+                    <input id="profile-investment" type="text" placeholder="e.g. ₹2L / month">
+                  </label>
+                  <label class="profile-field">
+                    <span>How much might your monthly investment grow each year? (%)</span>
+                    <input id="profile-step-up" type="number" min="0" max="50" step="0.5" placeholder="0">
+                  </label>
+                  <label class="profile-field">
+                    <span>Savings you can withdraw (not emergency cash)</span>
+                    <input id="profile-savings" type="text" placeholder="e.g. ₹30L">
                   </label>
                   <label class="profile-field">
                     <span>Saving &amp; investment types</span>
-                    <input id="profile-saving-types" type="text" placeholder="e.g. Cash, EPF/pension, index funds">
+                    <input id="profile-saving-types" type="text" placeholder="e.g. Index funds, cash, EPF/PPF/NPS">
                   </label>
                   <label class="profile-field">
                     <span>Place to retire</span>
@@ -123,11 +174,11 @@
                     <div class="choice-group" role="group" aria-label="Retirement style">
                       <button type="button" class="choice-pill" data-style="scale_back" aria-pressed="false">
                         <strong>Scale back</strong>
-                        <span>Simpler, lower-spend life</span>
+                        <span>A simpler life with lower spending</span>
                       </button>
                       <button type="button" class="choice-pill" data-style="double_down" aria-pressed="false">
                         <strong>Double down</strong>
-                        <span>More travel, hobbies &amp; activities</span>
+                        <span>More room for travel, hobbies, and activities</span>
                       </button>
                     </div>
                   </fieldset>
@@ -149,23 +200,55 @@
                     </div>
                   </fieldset>
                   <label class="profile-field">
-                    <span>Emergency fund held (optional)</span>
-                    <input id="profile-emergency" type="text" placeholder="e.g. ₹3L cash">
+                    <span>Emergency cash held (today’s money)</span>
+                    <input id="profile-emergency" type="text" placeholder="e.g. ₹9L cash">
                   </label>
                   <label class="profile-field">
-                    <span>Health insurance cover (optional)</span>
-                    <input id="profile-health-cover" type="text" placeholder="e.g. ₹10L family floater">
+                    <span>Health insurance cover</span>
+                    <input id="profile-health-cover" type="text" placeholder="e.g. ₹20L family floater">
                   </label>
                   <label class="profile-field profile-field--full">
-                    <span>Term / life insurance cover (optional)</span>
+                    <span>Term / life insurance cover</span>
                     <input id="profile-life-cover" type="text" placeholder="e.g. ₹1 Cr term cover">
                   </label>
+
+                  <div class="sublist-section">
+                    <div class="sublist-head">
+                      <span>Loan EMIs (optional)</span>
+                      <button type="button" class="sublist-add-btn" id="add-loan-btn">+ Add loan</button>
+                    </div>
+                    <div class="sublist-items" id="loans-list"></div>
+                  </div>
+
+                  <div class="sublist-section">
+                    <div class="sublist-head">
+                      <span>Lock-in assets: EPF / PPF / NPS (optional)</span>
+                      <button type="button" class="sublist-add-btn" id="add-lockin-btn">+ Add locked asset</button>
+                    </div>
+                    <div class="sublist-items" id="lockin-list"></div>
+                  </div>
+
+                  <div class="sublist-section">
+                    <div class="sublist-head">
+                      <span>Pension or rent income (optional)</span>
+                      <button type="button" class="sublist-add-btn" id="add-other-income-btn">+ Add income stream</button>
+                    </div>
+                    <div class="sublist-items" id="other-income-list"></div>
+                  </div>
+
+                  <div class="sublist-section">
+                    <div class="sublist-head">
+                      <span>Dependents (optional)</span>
+                      <button type="button" class="sublist-add-btn" id="add-dependent-btn">+ Add dependent</button>
+                    </div>
+                    <div class="sublist-items" id="dependents-list"></div>
+                  </div>
                 </div>
               </details>
               <p class="form-status" id="story-status" aria-live="polite"></p>
-              <div class="form-actions"><button class="submit-button" type="submit">Build my life timeline <span aria-hidden="true">↗</span></button></div>
+              <div class="form-actions"><button class="submit-button" type="submit">Find my life events <span aria-hidden="true">↗</span></button></div>
             </form>
-            <div class="story-sheet__foot"><span>Audio goes to ElevenLabs; transcript goes to Gemma 4 (Sarvam)</span><span>Review before using</span></div>
+            <div class="story-sheet__foot"><span>You can edit your details and events before building your plan.</span><span>Planning estimates are not financial advice.</span></div>
           </div>
         </div>
         <div class="container">
@@ -181,7 +264,12 @@
                   <button type="button" class="view-toggle__btn" id="view-list-btn" aria-pressed="false">List</button>
                 </div>
                 <button class="add-event-button" id="add-event" type="button">Add event <span aria-hidden="true">+</span></button>
-                <button class="export-button" id="export-events" type="button">Download JSON</button>
+                <details class="more-menu">
+                  <summary>More</summary>
+                  <div class="more-menu__panel">
+                    <button class="more-menu__item" id="export-events" type="button">Download JSON</button>
+                  </div>
+                </details>
               </div>
             </div>
 
@@ -189,7 +277,10 @@
 
             <div class="bubble-stage" id="bubble-stage">
               <div class="bubble-stage__meta">
-                <span>Click any bubble to edit details, year, cost, or delete it.</span>
+                <div class="bubble-legend">
+                  <span class="bubble-legend__item"><span class="bubble-legend__swatch bubble-legend__swatch--mentioned" aria-hidden="true"></span>Your goals (retirement age is computed, not a goal)</span>
+                  <span class="bubble-legend__hint">Click any bubble to edit year, today’s cost, custom inflation, or delete</span>
+                </div>
                 <span class="bubble-total" id="bubble-total" hidden></span>
               </div>
               <div class="bubble-viewport" id="bubble-viewport">
@@ -208,13 +299,37 @@
               <summary>View the transcript</summary>
               <p id="story-transcript"></p>
             </details>
+            <section class="confirm-panel" id="confirmation-panel" aria-labelledby="confirm-panel-title">
+              <div class="confirm-panel__head">
+                <h3 id="confirm-panel-title">Check your details</h3>
+                <span class="confirm-panel__note">Missing values stay blank — we never invent them.</span>
+              </div>
+              <div class="confirm-grid" id="confirmation-grid"></div>
+              <div class="confirm-followups" id="confirmation-followups" hidden></div>
+              <details class="assumptions-box" id="assumptions-drawer">
+                <summary>How we calculate</summary>
+                <p class="assumptions-intro">We compare different investment returns and yearly cost increases to show a range of possible outcomes.</p>
+                <div class="assumptions-grid">
+                  <label><span>Base return before retirement (%)</span><input id="asm-base-r" type="number" step="0.1" value="10.5"></label>
+                  <label><span>Base return after retirement (%)</span><input id="asm-base-rp" type="number" step="0.1" value="8.5"></label>
+                  <label><span>Base cost increases (%)</span><input id="asm-base-f" type="number" step="0.1" value="6"></label>
+                  <label><span>Lower return before retirement (%)</span><input id="asm-worst-r" type="number" step="0.1" value="8"></label>
+                  <label><span>Lower return after retirement (%)</span><input id="asm-worst-rp" type="number" step="0.1" value="6.6"></label>
+                  <label><span>Higher cost increases (%)</span><input id="asm-worst-f" type="number" step="0.1" value="7.5"></label>
+                  <label><span>Withdrawal tax (%)</span><input id="asm-tax" type="number" step="0.5" min="0" max="98" value="0"></label>
+                </div>
+              </details>
+              <div class="flow-continue-row">
+                <button class="submit-button" id="details-continue" type="button">Continue to your life map <span aria-hidden="true">↗</span></button>
+              </div>
+            </section>
             <div class="approve-bar" id="approve-bar">
               <div class="approve-bar__copy">
-                <strong>Happy with your life timeline?</strong>
-                <p id="approve-hint">Approve your milestones to run Best / Base / Worst scenarios, Monte Carlo simulations, glide path, and Gemma 4 insights.</p>
+                <strong>Looks right, show my plan</strong>
+                <p id="approve-hint">Review your details and life events. We’ll use them to prepare your retirement plan.</p>
               </div>
               <button class="submit-button approve-button" id="approve-generate-btn" type="button">
-                <span>Approve &amp; generate report</span>
+                <span>Looks right, show my plan</span>
                 <span aria-hidden="true">↗</span>
               </button>
             </div>
@@ -234,11 +349,36 @@
                   <button type="button" class="submit-button report-download-pdf" id="report-download-pdf-btn">Download PDF <span aria-hidden="true">↓</span></button>
                   <button type="button" class="add-event-button" id="report-edit-timeline-btn">Edit timeline</button>
                   <button type="button" class="export-button" id="report-update-protection-btn">Add / update cover</button>
-                  <button type="button" class="export-button" id="report-export-btn">Download JSON</button>
+                  <details class="more-menu more-menu--report">
+                    <summary>More</summary>
+                    <div class="more-menu__panel">
+                      <button class="more-menu__item" type="button" id="report-export-btn">Download JSON</button>
+                    </div>
+                  </details>
                 </div>
                 <p class="form-status no-print" id="pdf-status" aria-live="polite"></p>
               </div>
               <div class="report-gauge-card" id="report-gauge-card"></div>
+            </div>
+
+            <div class="freedom-banner" id="freedom-banner" hidden>
+              <div>
+                <p class="freedom-banner__eyebrow">Headline · Freedom Age (85% chance to age 95)</p>
+                <div class="freedom-banner__headline" id="freedom-headline"></div>
+                <p class="freedom-banner__delta" id="freedom-delta"></p>
+              </div>
+              <div class="freedom-stats">
+                <div class="freedom-stat">
+                  <span>Safe monthly spend</span>
+                  <strong id="safe-monthly-spend">—</strong>
+                  <small>in today’s money</small>
+                </div>
+                <div class="freedom-stat">
+                  <span>If your income stopped today</span>
+                  <strong id="liquid-runway">—</strong>
+                  <small>liquid / (E + EMI)</small>
+                </div>
+              </div>
             </div>
 
             <div class="report-kpis" id="report-kpis" aria-label="Key retirement metrics"></div>
@@ -246,10 +386,10 @@
             <article class="report-card">
               <div class="report-card__head">
                 <div>
-                  <p class="report-card__eyebrow">01 · Trajectory &amp; Scenarios</p>
-                  <h3>Corpus growth, drawdown &amp; gap over time</h3>
+                  <p class="report-card__eyebrow">How your savings could grow</p>
+                  <h3>Your savings over time</h3>
                 </div>
-                <div class="chart-legend" aria-hidden="true">
+                <div class="chart-legend">
                   <span class="legend-item legend-item--best">Best</span>
                   <span class="legend-item legend-item--base">Base</span>
                   <span class="legend-item legend-item--worst">Worst</span>
@@ -257,16 +397,27 @@
                 </div>
               </div>
               <div class="scenario-strip" id="scenario-strip"></div>
+              <div id="affordability-banner" class="affordability-banner" hidden></div>
               <div class="chart-wrap" id="corpus-chart-wrap"></div>
               <p class="report-card__commentary" id="scenario-commentary"></p>
+            </article>
+
+            <article class="report-card" id="goals-plan-card" hidden>
+              <div class="report-card__head">
+                <div>
+                  <p class="report-card__eyebrow">Goals Funding Schedule</p>
+                  <h3>Goal future costs &amp; monthly savings needed</h3>
+                </div>
+              </div>
+              <div class="goals-table-wrap" id="goals-table-wrap"></div>
             </article>
 
             <div class="report-grid-2">
               <article class="report-card">
                 <div class="report-card__head">
                   <div>
-                    <p class="report-card__eyebrow">02 · Uncertainty Stress Test</p>
-                    <h3>Monte Carlo simulation (1,000 trials)</h3>
+                    <p class="report-card__eyebrow">Planning confidence</p>
+                    <h3>How likely is your money to last?</h3>
                   </div>
                 </div>
                 <div class="mc-layout" id="mc-summary"></div>
@@ -278,7 +429,7 @@
                 <div class="report-card__head">
                   <div>
                     <p class="report-card__eyebrow">03 · Age 100 Check</p>
-                    <h3>Longevity risk (living to 100)</h3>
+                    <h3>Planning for a life to 100</h3>
                   </div>
                 </div>
                 <div class="longevity-panel" id="longevity-panel"></div>
@@ -299,10 +450,10 @@
             <article class="report-card">
               <div class="report-card__head">
                 <div>
-                  <p class="report-card__eyebrow">05 · Allocation Glide Path</p>
-                  <h3>Asset allocation by age (equity → debt → cash)</h3>
+                  <p class="report-card__eyebrow">Your savings mix</p>
+                  <h3>How your investments may change over time</h3>
                 </div>
-                <div class="chart-legend" aria-hidden="true">
+                <div class="chart-legend">
                   <span class="legend-item legend-item--equity">Equity</span>
                   <span class="legend-item legend-item--debt">Debt</span>
                   <span class="legend-item legend-item--cash">Cash</span>
@@ -319,7 +470,7 @@
                   <p class="report-card__eyebrow">06 · Next Moves</p>
                   <h3>Prioritized action plan</h3>
                 </div>
-                <span class="report-badge" id="narrative-source-badge">Gemma 4</span>
+                <span class="report-badge" id="narrative-source-badge">Planning summary</span>
               </div>
               <ol class="action-plan" id="action-plan"></ol>
             </article>
@@ -356,91 +507,45 @@
       </form>
     </dialog>
     <dialog class="voice-overlay" id="voice-overlay" aria-labelledby="voice-overlay-title" aria-describedby="voice-overlay-copy">
-      <div class="vo-edge-aura" aria-hidden="true"></div>
-      <div class="vo-edge-border-glow" aria-hidden="true"></div>
-
-      <div class="vo-compass-origin" id="vo-compass-origin" aria-hidden="true">
-        <div class="vo-halo-core"></div>
-        <div class="vo-ring vo-ring--gold"></div>
-        <div class="vo-ring vo-ring--crimson"></div>
-        <div class="vo-ring vo-ring--champagne"></div>
-        <div class="vo-ring vo-ring--compass"></div>
-      </div>
-
-      <div class="vo-waves-wrap" aria-hidden="true">
-        <svg class="vo-wave-svg vo-wave-1" viewBox="0 0 1440 200" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="voGoldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#C89B4F" stop-opacity="0.1" />
-              <stop offset="25%" stop-color="#F7DF9C" stop-opacity="0.85" />
-              <stop offset="50%" stop-color="#C89B4F" stop-opacity="0.95" />
-              <stop offset="75%" stop-color="#F7DF9C" stop-opacity="0.85" />
-              <stop offset="100%" stop-color="#C89B4F" stop-opacity="0.1" />
-            </linearGradient>
-          </defs>
-          <path d="M0,100 C180,30 360,170 540,100 C720,30 900,170 1080,100 C1260,30 1350,145 1440,100" fill="none" stroke="url(#voGoldGrad)" stroke-width="2.2" />
-          <path d="M0,108 C180,45 360,160 540,108 C720,45 900,160 1080,108 C1260,45 1350,140 1440,108" fill="none" stroke="url(#voGoldGrad)" stroke-width="1" opacity="0.65" />
-        </svg>
-
-        <svg class="vo-wave-svg vo-wave-2" viewBox="0 0 1440 200" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="voCrimsonGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#8B120C" stop-opacity="0.1" />
-              <stop offset="30%" stop-color="#E03E2D" stop-opacity="0.82" />
-              <stop offset="55%" stop-color="#C42018" stop-opacity="0.9" />
-              <stop offset="80%" stop-color="#F7DF9C" stop-opacity="0.7" />
-              <stop offset="100%" stop-color="#8B120C" stop-opacity="0.1" />
-            </linearGradient>
-          </defs>
-          <path d="M0,100 C180,165 360,35 540,100 C720,165 900,35 1080,100 C1260,165 1350,55 1440,100" fill="none" stroke="url(#voCrimsonGrad)" stroke-width="2.4" />
-        </svg>
-
-        <svg class="vo-wave-svg vo-wave-3" viewBox="0 0 1440 200" preserveAspectRatio="none">
-          <path d="M0,100 C120,65 240,135 360,100 C480,65 600,135 720,100 C840,65 960,135 1080,100 C1200,65 1320,135 1440,100" fill="none" stroke="#F7DF9C" stroke-width="1.2" opacity="0.75" />
-        </svg>
-      </div>
-
-      <div class="vo-particles" id="vo-particles" aria-hidden="true"></div>
-
       <div class="voice-overlay__stage">
         <div class="voice-overlay__surface">
           <ol class="vo-steps" id="vo-steps" aria-label="Voice processing steps">
             <li class="vo-step" data-step="record"><span class="vo-step__dot" aria-hidden="true"></span><span>Record</span></li>
-            <li class="vo-step" data-step="transcribe"><span class="vo-step__dot" aria-hidden="true"></span><span>ElevenLabs</span></li>
-            <li class="vo-step" data-step="analyze"><span class="vo-step__dot" aria-hidden="true"></span><span>Gemma 4</span></li>
+            <li class="vo-step" data-step="transcribe"><span class="vo-step__dot" aria-hidden="true"></span><span>Writing it down</span></li>
+            <li class="vo-step" data-step="analyze"><span class="vo-step__dot" aria-hidden="true"></span><span>Understanding</span></li>
             <li class="vo-step" data-step="next"><span class="vo-step__dot" aria-hidden="true"></span><span>Life Map</span></li>
           </ol>
-          <h2 id="voice-overlay-title">Tell it in your own words.</h2>
-          <p id="voice-overlay-copy">Your recording will be transcribed and organized into events.</p>
-          <p class="voice-overlay__transcript" id="voice-overlay-transcript" hidden></p>
-        </div>
-      </div>
 
-      <div class="vo-hud-container">
-        <div class="vo-hud-pill">
-          <div class="vo-hud-lead">
-            <div class="vo-mic-orb" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <div class="vo-orb-wrap" aria-hidden="true">
+            <span class="vo-orb-ring vo-orb-ring--outer"></span>
+            <span class="vo-orb-ring vo-orb-ring--inner"></span>
+            <div class="vo-mic-orb">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
                 <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                 <line x1="12" y1="19" x2="12" y2="22" />
               </svg>
             </div>
-            <div class="vo-hud-meta">
-              <div class="vo-hud-title-row">
-                <span class="voice-overlay__status" id="voice-overlay-status" role="status">Preparing audio capture</span>
-                <span class="vo-timer" id="vo-timer">00:00</span>
-              </div>
-            </div>
           </div>
 
+          <h2 id="voice-overlay-title">Tell it in your own words.</h2>
+          <p id="voice-overlay-copy">Your recording will be transcribed and organized into events.</p>
           <div class="vo-eq" id="vo-equalizer" aria-hidden="true"></div>
+          <p class="voice-overlay__transcript" id="voice-overlay-transcript" hidden></p>
 
-          <button class="voice-overlay__stop" id="voice-overlay-stop" type="button">Stop listening</button>
+          <div class="vo-control-bar">
+            <div class="vo-status-group">
+              <span class="vo-live-dot" aria-hidden="true"></span>
+              <span class="voice-overlay__status" id="voice-overlay-status" role="status">Preparing audio capture</span>
+              <span class="vo-timer" id="vo-timer">00:00</span>
+            </div>
+            <button class="voice-overlay__stop" id="voice-overlay-stop" type="button">Stop listening</button>
+          </div>
         </div>
       </div>
     </dialog>
     <script src="./report.js" defer></script>
     <script src="./app.js" defer></script>
+    <script src="./clerk-auth.js" defer></script>
   </body>
 </html>

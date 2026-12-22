@@ -9,7 +9,6 @@ const voiceOverlayStatus = document.querySelector('#voice-overlay-status');
 const voiceOverlayCopy = document.querySelector('#voice-overlay-copy');
 const voiceOverlayTranscript = document.querySelector('#voice-overlay-transcript');
 const voiceOverlayStop = document.querySelector('#voice-overlay-stop');
-const voParticles = document.querySelector('#vo-particles');
 const voEqualizer = document.querySelector('#vo-equalizer');
 const voTimer = document.querySelector('#vo-timer');
 const voSteps = document.querySelector('#vo-steps');
@@ -34,9 +33,12 @@ const addEventButton = document.querySelector('#add-event');
 
 const profileAgeInput = document.querySelector('#profile-age');
 const profileRetireAgeInput = document.querySelector('#profile-retire-age');
+const profilePlanEndAgeInput = document.querySelector('#profile-plan-end-age');
 const profileIncomeInput = document.querySelector('#profile-income');
-const profileSavingsInput = document.querySelector('#profile-savings');
 const profileExpensesInput = document.querySelector('#profile-expenses');
+const profileInvestmentInput = document.querySelector('#profile-investment');
+const profileStepUpInput = document.querySelector('#profile-step-up');
+const profileSavingsInput = document.querySelector('#profile-savings');
 const profileSavingTypesInput = document.querySelector('#profile-saving-types');
 const profilePlaceInput = document.querySelector('#profile-place');
 const profileCurrencyInput = document.querySelector('#profile-currency');
@@ -45,6 +47,27 @@ const profileHealthCoverInput = document.querySelector('#profile-health-cover');
 const profileLifeCoverInput = document.querySelector('#profile-life-cover');
 const styleButtons = Array.from(document.querySelectorAll('[data-style]'));
 const riskButtons = Array.from(document.querySelectorAll('[data-risk]'));
+
+const loansListEl = document.querySelector('#loans-list');
+const addLoanBtn = document.querySelector('#add-loan-btn');
+const lockinListEl = document.querySelector('#lockin-list');
+const addLockinBtn = document.querySelector('#add-lockin-btn');
+const otherIncomeListEl = document.querySelector('#other-income-list');
+const addOtherIncomeBtn = document.querySelector('#add-other-income-btn');
+const dependentsListEl = document.querySelector('#dependents-list');
+const addDependentBtn = document.querySelector('#add-dependent-btn');
+
+const confirmationGrid = document.querySelector('#confirmation-grid');
+const confirmationFollowups = document.querySelector('#confirmation-followups');
+const asmBaseR = document.querySelector('#asm-base-r');
+const asmBaseRp = document.querySelector('#asm-base-rp');
+const asmBaseF = document.querySelector('#asm-base-f');
+const asmWorstR = document.querySelector('#asm-worst-r');
+const asmWorstRp = document.querySelector('#asm-worst-rp');
+const asmWorstF = document.querySelector('#asm-worst-f');
+const asmKDouble = document.querySelector('#asm-k-double');
+const asmKScale = document.querySelector('#asm-k-scale');
+const asmTax = document.querySelector('#asm-tax');
 
 const approveGenerateBtn = document.querySelector('#approve-generate-btn');
 const approveHint = document.querySelector('#approve-hint');
@@ -84,7 +107,7 @@ let elapsedTimer;
 let elapsedSeconds = 0;
 let simPhase = 0;
 
-const EQ_BARS = 18;
+const EQ_BARS = 9;
 const eqBars = [];
 if (voEqualizer) {
   for (let i = 0; i < EQ_BARS; i += 1) {
@@ -95,46 +118,11 @@ if (voEqualizer) {
   }
 }
 
-if (voParticles) {
-  for (let i = 0; i < 22; i += 1) {
-    const ember = document.createElement('span');
-    ember.className = 'vo-ember';
-    const size = (Math.random() * 4.5 + 2).toFixed(1);
-    ember.style.width = `${size}px`;
-    ember.style.height = `${size}px`;
-    ember.style.left = `${(Math.random() * 96 + 2).toFixed(1)}%`;
-    ember.style.setProperty('--dur', `${(Math.random() * 4.5 + 4.5).toFixed(2)}s`);
-    ember.style.setProperty('--delay', `${(-Math.random() * 6).toFixed(2)}s`);
-    ember.style.setProperty('--drift', `${((Math.random() - 0.5) * 90).toFixed(0)}px`);
-    voParticles.append(ember);
-  }
-}
-
 const formatTime = (sec) => {
   const m = String(Math.floor(sec / 60)).padStart(2, '0');
   const s = String(sec % 60).padStart(2, '0');
   return `${m}:${s}`;
 };
-
-const alignCompassOrigin = () => {
-  if (window.innerWidth < 768) {
-    document.documentElement.style.setProperty('--origin-x', '50%');
-    document.documentElement.style.setProperty('--origin-y', '44%');
-    return;
-  }
-  const rect = micButton.getBoundingClientRect();
-  if (rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight) {
-    document.documentElement.style.setProperty('--origin-x', `${rect.left + rect.width / 2}px`);
-    document.documentElement.style.setProperty('--origin-y', `${rect.top + rect.height / 2}px`);
-  } else {
-    document.documentElement.style.setProperty('--origin-x', '50%');
-    document.documentElement.style.setProperty('--origin-y', '46%');
-  }
-};
-
-window.addEventListener('resize', () => {
-  if (voiceOverlay.open) alignCompassOrigin();
-});
 
 const stopVisualizer = () => {
   if (visualizerRaf) {
@@ -142,7 +130,7 @@ const stopVisualizer = () => {
     visualizerRaf = undefined;
   }
   eqBars.forEach((bar) => { bar.style.height = '6px'; });
-  document.documentElement.style.setProperty('--voice-level', '0.25');
+  document.documentElement.style.setProperty('--voice-level', '0.18');
 };
 
 const stopElapsedTimer = () => {
@@ -261,7 +249,6 @@ const setVoicePipelineStep = (activeStep, { isError = false, visible = true } = 
 };
 
 const openVoiceOverlay = () => {
-  alignCompassOrigin();
   if (!voiceOverlay.open) {
     voiceOverlay.classList.remove('is-active');
     if (voTimer) voTimer.textContent = '00:00';
@@ -301,12 +288,6 @@ const stopStream = () => {
 };
 
 story.addEventListener('input', updateCount);
-story.addEventListener('blur', () => {
-  if (story.value.trim() && story.value.trim().length < 20) {
-    story.setAttribute('aria-invalid', 'true');
-    help.textContent = 'Add a little more so we have enough to start with.';
-  }
-});
 
 document.querySelectorAll('[data-prompt]').forEach((button) => {
   button.addEventListener('click', () => {
@@ -319,7 +300,18 @@ document.querySelectorAll('[data-prompt]').forEach((button) => {
   });
 });
 
-const EVENT_TYPES = ['home', 'family', 'health', 'career', 'education', 'travel', 'retirement', 'vehicle', 'other'];
+const EVENT_TYPES = ['home', 'family', 'health', 'career', 'education', 'travel', 'vehicle', 'other'];
+
+function isRetirementGoal(ev) {
+  if (!ev) return false;
+  if (ev.event_type === 'retirement') return true;
+  return /\bretirement\s+corpus\b/i.test(String(ev.event || ''));
+}
+
+let loansState = [];
+let lockInState = [];
+let otherIncomeState = [];
+let dependentsState = [];
 
 const EVENT_ICON_PATHS = {
   home: '<path d="m3.5 10 8.5-7 8.5 7v10.5h-17V10Z"/><path d="M9 20.5v-7h6v7"/>',
@@ -347,6 +339,7 @@ styleButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     selectedStyle = selectedStyle === btn.dataset.style ? null : btn.dataset.style;
     syncToggleButtons(styleButtons, selectedStyle, 'style');
+    renderConfirmationPanel();
   });
 });
 
@@ -354,8 +347,166 @@ riskButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     selectedRisk = selectedRisk === btn.dataset.risk ? null : btn.dataset.risk;
     syncToggleButtons(riskButtons, selectedRisk, 'risk');
+    renderConfirmationPanel();
   });
 });
+
+[
+  profileAgeInput, profileRetireAgeInput, profilePlanEndAgeInput,
+  profileIncomeInput, profileExpensesInput, profileInvestmentInput,
+  profileStepUpInput, profileSavingsInput, profileSavingTypesInput,
+  profilePlaceInput, profileCurrencyInput, profileEmergencyInput,
+  profileHealthCoverInput, profileLifeCoverInput,
+].forEach((input) => {
+  input?.addEventListener('input', () => renderConfirmationPanel());
+});
+
+function renderDynamicLists() {
+  const mkInput = (type, placeholder, value, onChange, extra = {}) => {
+    const el = document.createElement('input');
+    el.type = type;
+    el.placeholder = placeholder;
+    el.value = value ?? '';
+    Object.entries(extra).forEach(([k, v]) => el.setAttribute(k, String(v)));
+    el.addEventListener('input', () => {
+      onChange(el.value);
+      renderConfirmationPanel();
+    });
+    return el;
+  };
+  const mkRemove = (onRemove) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sublist-remove-btn';
+    btn.textContent = '×';
+    btn.setAttribute('aria-label', 'Remove item');
+    btn.addEventListener('click', () => {
+      onRemove();
+      renderDynamicLists();
+      renderConfirmationPanel();
+    });
+    return btn;
+  };
+
+  if (loansListEl) {
+    loansListEl.replaceChildren();
+    loansState.forEach((loan, idx) => {
+      const row = document.createElement('div');
+      row.className = 'sublist-row';
+      row.append(
+        mkInput('text', 'Loan name', loan.name, (v) => { loan.name = v; }),
+        mkInput('text', 'Monthly EMI', loan.monthly_emi, (v) => { loan.monthly_emi = v; }),
+        mkInput('number', 'End year', loan.end_year, (v) => { loan.end_year = v ? Math.round(Number(v)) : null; }),
+        mkInput('text', 'Outstanding (opt)', loan.outstanding_principal, (v) => { loan.outstanding_principal = v; }),
+        mkRemove(() => { loansState.splice(idx, 1); }),
+      );
+      loansListEl.append(row);
+    });
+  }
+
+  if (lockinListEl) {
+    lockinListEl.replaceChildren();
+    lockInState.forEach((asset, idx) => {
+      const row = document.createElement('div');
+      row.className = 'sublist-row';
+      row.append(
+        mkInput('text', 'EPF / PPF / NPS', asset.type, (v) => { asset.type = v; asset.name = v; }),
+        mkInput('text', 'Balance', asset.balance, (v) => { asset.balance = v; }),
+        mkInput('number', 'Rate %', asset.rate_pct, (v) => { asset.rate_pct = v === '' ? null : Number(v); }, { step: '0.1' }),
+        mkInput('number', 'Available year', asset.available_year, (v) => { asset.available_year = v ? Math.round(Number(v)) : null; }),
+        mkInput('text', 'Monthly contrib', asset.monthly_contribution, (v) => { asset.monthly_contribution = v; }),
+        mkRemove(() => { lockInState.splice(idx, 1); }),
+      );
+      lockinListEl.append(row);
+    });
+  }
+
+  if (otherIncomeListEl) {
+    otherIncomeListEl.replaceChildren();
+    otherIncomeState.forEach((inc, idx) => {
+      const row = document.createElement('div');
+      row.className = 'sublist-row';
+      const inflSelect = document.createElement('select');
+      [['false', 'Flat'], ['true', 'Inflation-linked']].forEach(([val, txt]) => {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = txt;
+        opt.selected = String(Boolean(inc.grows_with_inflation)) === val;
+        inflSelect.append(opt);
+      });
+      inflSelect.addEventListener('change', () => {
+        inc.grows_with_inflation = inflSelect.value === 'true';
+        renderConfirmationPanel();
+      });
+      row.append(
+        mkInput('text', 'Pension / Rent', inc.name, (v) => { inc.name = v; }),
+        mkInput('text', 'Monthly amount', inc.monthly_amount, (v) => { inc.monthly_amount = v; }),
+        mkInput('number', 'Start year', inc.start_year, (v) => { inc.start_year = v ? Math.round(Number(v)) : null; }),
+        mkInput('number', 'End year (opt)', inc.end_year, (v) => { inc.end_year = v ? Math.round(Number(v)) : null; }),
+        inflSelect,
+        mkRemove(() => { otherIncomeState.splice(idx, 1); }),
+      );
+      otherIncomeListEl.append(row);
+    });
+  }
+
+  if (dependentsListEl) {
+    dependentsListEl.replaceChildren();
+    dependentsState.forEach((dep, idx) => {
+      const row = document.createElement('div');
+      row.className = 'sublist-row';
+      row.append(
+        mkInput('text', 'Name', dep.name, (v) => { dep.name = v; }),
+        mkInput('number', 'Age', dep.age, (v) => { dep.age = v === '' ? null : Math.round(Number(v)); }),
+        mkInput('number', 'Indep. age', dep.independent_age, (v) => { dep.independent_age = v === '' ? null : Math.round(Number(v)); }),
+        mkInput('text', 'Monthly exp (today)', dep.monthly_expense_today, (v) => { dep.monthly_expense_today = v; }),
+        mkRemove(() => { dependentsState.splice(idx, 1); }),
+      );
+      dependentsListEl.append(row);
+    });
+  }
+}
+
+addLoanBtn?.addEventListener('click', () => {
+  loansState.push({ name: 'Loan', monthly_emi: '', end_year: new Date().getFullYear() + 10, outstanding_principal: '' });
+  renderDynamicLists();
+});
+addLockinBtn?.addEventListener('click', () => {
+  lockInState.push({ type: 'EPF', name: 'EPF', balance: '', rate_pct: 8.1, available_year: new Date().getFullYear() + 15, monthly_contribution: '' });
+  renderDynamicLists();
+});
+addOtherIncomeBtn?.addEventListener('click', () => {
+  otherIncomeState.push({ name: 'Rent / Pension', monthly_amount: '', start_year: new Date().getFullYear() + 20, end_year: null, grows_with_inflation: false });
+  renderDynamicLists();
+});
+addDependentBtn?.addEventListener('click', () => {
+  dependentsState.push({ name: 'Dependent', age: '', independent_age: 22, monthly_expense_today: '' });
+  renderDynamicLists();
+});
+
+function readAssumptions() {
+  const num = (el, fallback) => {
+    const raw = el?.value?.trim() || '';
+    if (!raw) return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  return {
+    base: {
+      preReturnPct: num(asmBaseR, 10.5),
+      postReturnPct: num(asmBaseRp, 8.5),
+      inflationPct: num(asmBaseF, 6),
+    },
+    worst: {
+      preReturnPct: num(asmWorstR, 8),
+      postReturnPct: num(asmWorstRp, 6.6),
+      inflationPct: num(asmWorstF, 7.5),
+    },
+    doubleDownMultiplier: num(asmKDouble, 1.25),
+    scaleBackMultiplier: num(asmKScale, 0.8),
+    withdrawalTaxPct: num(asmTax, 0),
+  };
+}
 
 function readProfileInputs() {
   const clean = (el) => {
@@ -366,39 +517,59 @@ function readProfileInputs() {
     const raw = el?.value?.trim() || '';
     if (!raw) return null;
     const n = Number(raw);
-    return Number.isFinite(n) && n > 0 && n < 130 ? Math.round(n) : null;
+    return Number.isFinite(n) ? Math.round(n) : null;
+  };
+  const cleanNum = (el) => {
+    const raw = el?.value?.trim() || '';
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
   };
   const profile = {
     current_age: cleanInt(profileAgeInput),
     target_retirement_age: cleanInt(profileRetireAgeInput),
-    income: clean(profileIncomeInput),
-    savings: clean(profileSavingsInput),
-    expenses: clean(profileExpensesInput),
+    plan_end_age: cleanInt(profilePlanEndAgeInput),
+    monthly_income: clean(profileIncomeInput),
+    monthly_expenses: clean(profileExpensesInput),
+    monthly_investment: clean(profileInvestmentInput),
+    annual_step_up_pct: cleanNum(profileStepUpInput),
+    liquid_investments: clean(profileSavingsInput),
+    emergency_cash: clean(profileEmergencyInput),
+    health_cover: clean(profileHealthCoverInput),
+    life_cover: clean(profileLifeCoverInput),
     retirement_style: selectedStyle,
     saving_types: clean(profileSavingTypesInput),
     risk_appetite: selectedRisk,
     place: clean(profilePlaceInput),
     currency: clean(profileCurrencyInput),
-    emergency_fund: clean(profileEmergencyInput),
-    health_cover: clean(profileHealthCoverInput),
-    life_cover: clean(profileLifeCoverInput),
+    loans: loansState.filter((l) => l.monthly_emi || l.outstanding_principal),
+    lock_in_assets: lockInState.filter((a) => a.balance),
+    other_income: otherIncomeState.filter((o) => o.monthly_amount),
+    dependents: dependentsState.filter((d) => d.name || d.age !== '' || d.monthly_expense_today),
   };
-  return Object.values(profile).some((v) => v !== null) ? profile : null;
+  const hasAny = Object.entries(profile).some(([k, v]) => (Array.isArray(v) ? v.length > 0 : (k === 'plan_end_age' ? false : v !== null)));
+  return hasAny ? profile : null;
 }
 
 function applyProfileToInputs(profile) {
   if (!profile) return;
-  if (profileAgeInput && profile.current_age != null && !profileAgeInput.value) profileAgeInput.value = profile.current_age;
-  if (profileRetireAgeInput && profile.target_retirement_age != null && !profileRetireAgeInput.value) profileRetireAgeInput.value = profile.target_retirement_age;
-  if (profileIncomeInput && profile.income && !profileIncomeInput.value) profileIncomeInput.value = profile.income;
-  if (profileSavingsInput && profile.savings && !profileSavingsInput.value) profileSavingsInput.value = profile.savings;
-  if (profileExpensesInput && profile.expenses && !profileExpensesInput.value) profileExpensesInput.value = profile.expenses;
-  if (profileSavingTypesInput && profile.saving_types && !profileSavingTypesInput.value) profileSavingTypesInput.value = profile.saving_types;
-  if (profilePlaceInput && profile.place && !profilePlaceInput.value) profilePlaceInput.value = profile.place;
-  if (profileCurrencyInput && profile.currency && !profileCurrencyInput.value) profileCurrencyInput.value = profile.currency;
-  if (profileEmergencyInput && profile.emergency_fund && !profileEmergencyInput.value) profileEmergencyInput.value = profile.emergency_fund;
-  if (profileHealthCoverInput && profile.health_cover && !profileHealthCoverInput.value) profileHealthCoverInput.value = profile.health_cover;
-  if (profileLifeCoverInput && profile.life_cover && !profileLifeCoverInput.value) profileLifeCoverInput.value = profile.life_cover;
+  const setIfEmpty = (el, val) => {
+    if (el && val !== null && val !== undefined && val !== '' && !el.value) el.value = String(val);
+  };
+  setIfEmpty(profileAgeInput, profile.current_age);
+  setIfEmpty(profileRetireAgeInput, profile.target_retirement_age);
+  if (profilePlanEndAgeInput && profile.plan_end_age != null) profilePlanEndAgeInput.value = String(profile.plan_end_age);
+  setIfEmpty(profileIncomeInput, profile.monthly_income ?? profile.income);
+  setIfEmpty(profileExpensesInput, profile.monthly_expenses ?? profile.expenses);
+  setIfEmpty(profileInvestmentInput, profile.monthly_investment);
+  setIfEmpty(profileStepUpInput, profile.annual_step_up_pct);
+  setIfEmpty(profileSavingsInput, profile.liquid_investments ?? profile.savings);
+  setIfEmpty(profileSavingTypesInput, profile.saving_types);
+  setIfEmpty(profilePlaceInput, profile.place);
+  setIfEmpty(profileCurrencyInput, profile.currency);
+  setIfEmpty(profileEmergencyInput, profile.emergency_cash ?? profile.emergency_fund);
+  setIfEmpty(profileHealthCoverInput, profile.health_cover);
+  setIfEmpty(profileLifeCoverInput, profile.life_cover);
   if (profile.retirement_style && !selectedStyle) {
     selectedStyle = profile.retirement_style;
     syncToggleButtons(styleButtons, selectedStyle, 'style');
@@ -406,6 +577,73 @@ function applyProfileToInputs(profile) {
   if (profile.risk_appetite && !selectedRisk) {
     selectedRisk = profile.risk_appetite;
     syncToggleButtons(riskButtons, selectedRisk, 'risk');
+  }
+  if (Array.isArray(profile.loans) && loansState.length === 0) loansState = profile.loans.map((l) => ({ ...l }));
+  if (Array.isArray(profile.lock_in_assets) && lockInState.length === 0) lockInState = profile.lock_in_assets.map((a) => ({ ...a }));
+  if (Array.isArray(profile.other_income) && otherIncomeState.length === 0) otherIncomeState = profile.other_income.map((o) => ({ ...o }));
+  if (Array.isArray(profile.dependents) && dependentsState.length === 0) dependentsState = profile.dependents.map((d) => ({ ...d }));
+  renderDynamicLists();
+}
+
+function renderConfirmationPanel(extraFollowUps = null) {
+  if (!confirmationGrid) return;
+  const p = getMergedProfile();
+  const display = (v, suffix = '') => (v === null || v === undefined || v === '' ? 'Missing — required' : `${v}${suffix}`);
+  const opt = (v) => (v === null || v === undefined || v === '' ? 'Not provided' : String(v));
+
+  const fields = [
+    ['Current age', display(p.current_age), p.current_age == null],
+    ['Age you hope to retire', display(p.target_retirement_age), p.target_retirement_age == null],
+    ['Plan through age', display(p.plan_end_age ?? 95), false],
+    ['Take-home monthly income', display(p.monthly_income ?? p.income), !(p.monthly_income ?? p.income)],
+    ['Usual monthly spending', display(p.monthly_expenses ?? p.expenses), !(p.monthly_expenses ?? p.expenses)],
+    ['How much do you invest each month?', display(p.monthly_investment), p.monthly_investment == null || p.monthly_investment === ''],
+    ['Yearly increase to monthly investing', `${p.annual_step_up_pct ?? 0}%`, false],
+    ['Savings you can withdraw', display(p.liquid_investments ?? p.savings), !(p.liquid_investments ?? p.savings)],
+    ['Retirement style', p.retirement_style === 'double_down' ? 'Double down' : p.retirement_style === 'scale_back' ? 'Scale back' : 'Missing — required', !p.retirement_style],
+    ['Risk appetite', p.risk_appetite ? p.risk_appetite[0].toUpperCase() + p.risk_appetite.slice(1) : 'Missing — required', !p.risk_appetite],
+    ['Place', display(p.place), !p.place],
+    ['Currency', display(p.currency), !p.currency],
+    ['Emergency cash', opt(p.emergency_cash ?? p.emergency_fund), false],
+    ['Health cover', opt(p.health_cover), false],
+    ['Life cover', opt(p.life_cover), false],
+    ['Loans / Lock-in / Other / Deps', `${loansState.length} / ${lockInState.length} / ${otherIncomeState.length} / ${dependentsState.length}`, false],
+  ];
+
+  confirmationGrid.replaceChildren();
+  fields.forEach(([label, val, missing]) => {
+    const div = document.createElement('div');
+    div.className = `confirm-item${missing ? ' confirm-item--missing' : ''}`;
+    const l = document.createElement('span');
+    l.className = 'confirm-item__label';
+    l.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'confirm-item__val';
+    v.textContent = val;
+    div.append(l, v);
+    confirmationGrid.append(div);
+  });
+
+  if (confirmationFollowups) {
+    const missing = window.FinGetReport ? window.FinGetReport.findMissingFields(p) : [];
+    const qs = Array.isArray(extraFollowUps) && extraFollowUps.length
+      ? extraFollowUps
+      : missing.map((k) => ({ field: k, question: NUDGE_META[k]?.label ? `Please provide: ${NUDGE_META[k].label}` : k }));
+    if (qs.length > 0) {
+      confirmationFollowups.hidden = false;
+      confirmationFollowups.replaceChildren();
+      const head = document.createElement('strong');
+      head.textContent = 'Missing values — answer these before calculating:';
+      const ul = document.createElement('ul');
+      qs.forEach((q) => {
+        const li = document.createElement('li');
+        li.textContent = q.question || q;
+        ul.append(li);
+      });
+      confirmationFollowups.append(head, ul);
+    } else {
+      confirmationFollowups.hidden = true;
+    }
   }
 }
 
@@ -468,9 +706,10 @@ function renderProfileSnapshot() {
   if (p.place || p.currency) {
     entries.push({ label: 'Place', value: [p.place, p.currency].filter(Boolean).join(' · ') });
   }
-  if (p.income) entries.push({ label: 'Income', value: p.income });
-  if (p.savings) entries.push({ label: 'Savings', value: p.savings });
-  if (p.expenses) entries.push({ label: 'Expenses', value: p.expenses });
+  if (p.monthly_income || p.income) entries.push({ label: 'Income', value: String(p.monthly_income ?? p.income) });
+  if (p.monthly_investment != null && p.monthly_investment !== '') entries.push({ label: 'Monthly investing', value: String(p.monthly_investment) });
+  if (p.liquid_investments || p.savings) entries.push({ label: 'Withdrawable savings', value: String(p.liquid_investments ?? p.savings) });
+  if (p.monthly_expenses || p.expenses) entries.push({ label: 'Expenses', value: String(p.monthly_expenses ?? p.expenses) });
   if (p.saving_types) entries.push({ label: 'Saving types', value: p.saving_types });
   if (p.retirement_style) {
     entries.push({
@@ -631,11 +870,12 @@ function renderBubbleTimeline({ rebuildEditor = true } = {}) {
     const button = document.createElement('button');
     button.type = 'button';
     const isRetirement = event.event_type === 'retirement';
+    const isAssumed = event.origin === 'assumed';
     const isSelected = event._id === selectedEventId;
-    button.className = `bubble-node${isRetirement ? ' bubble-node--retirement' : ''}${isSelected ? ' is-selected' : ''}`;
+    button.className = `bubble-node${isRetirement ? ' bubble-node--retirement' : ''}${isAssumed ? ' bubble-node--assumed' : ''}${isSelected ? ' is-selected' : ''}`;
     button.style.setProperty('--bubble-size', `${pos.size}px`);
     button.setAttribute('aria-pressed', String(isSelected));
-    button.setAttribute('aria-label', `${event.event || 'Untitled event'}${event.year ? ` in ${event.year}` : ''}${event.estimated_expense ? `, ${event.estimated_expense}` : ''}. Click to edit.`);
+    button.setAttribute('aria-label', `${event.event || 'Untitled event'}${isAssumed ? ' (assumed by AI)' : ''}${event.year ? ` in ${event.year}` : ''}${event.estimated_expense ? `, ${event.estimated_expense}` : ''}. Click to edit.`);
 
     const yearMeta = [];
     if (Number.isFinite(event.year)) yearMeta.push(String(event.year));
@@ -658,9 +898,14 @@ function renderBubbleTimeline({ rebuildEditor = true } = {}) {
     costEl.textContent = event.estimated_expense || (Number.isFinite(event.expense_amount) && event.expense_amount > 0 ? formatCompactAmount(event.expense_amount, currentProfile?.currency) : 'Add cost');
 
     const basisEl = document.createElement('span');
-    const basis = event.expense_basis || (event.estimated_expense ? 'estimated' : 'unknown');
-    basisEl.className = `bubble-node__basis bubble-node__basis--${basis}`;
-    basisEl.textContent = basis === 'stated' ? 'Stated' : basis === 'estimated' ? 'Est.' : 'Unset';
+    if (isAssumed) {
+      basisEl.className = 'bubble-node__origin';
+      basisEl.textContent = 'Assumed';
+    } else {
+      const basis = event.expense_basis || (event.estimated_expense ? 'estimated' : 'unknown');
+      basisEl.className = `bubble-node__basis bubble-node__basis--${basis}`;
+      basisEl.textContent = basis === 'stated' ? 'Stated' : basis === 'estimated' ? 'Est.' : 'Unset';
+    }
 
     button.append(yearEl, iconWrap, titleEl, costEl, basisEl);
     button.addEventListener('click', () => {
@@ -696,13 +941,25 @@ function renderBubbleEditor() {
   const headingWrap = document.createElement('div');
   const eyebrow = document.createElement('p');
   eyebrow.className = 'bubble-editor__eyebrow';
-  eyebrow.textContent = `Editing milestone${Number.isFinite(event.year) ? ` · ${event.year}` : ''}`;
+  const originLabel = event.origin === 'assumed' ? 'Assumed by AI' : 'From your prompt';
+  eyebrow.textContent = `${originLabel}${Number.isFinite(event.year) ? ` · ${event.year}` : ''}`;
   const titleHeading = document.createElement('h3');
   titleHeading.textContent = event.event || 'New life event';
   headingWrap.append(eyebrow, titleHeading);
 
   const actions = document.createElement('div');
   actions.className = 'bubble-editor__actions';
+  if (event.origin === 'assumed') {
+    const keepBtn = document.createElement('button');
+    keepBtn.type = 'button';
+    keepBtn.className = 'bubble-editor__keep';
+    keepBtn.textContent = 'Keep as mine';
+    keepBtn.addEventListener('click', () => {
+      event.origin = 'mentioned';
+      renderAllTimelineViews();
+    });
+    actions.append(keepBtn);
+  }
   const deleteBtn = document.createElement('button');
   deleteBtn.type = 'button';
   deleteBtn.className = 'bubble-editor__delete';
@@ -856,6 +1113,19 @@ function renderBubbleEditor() {
   });
   makeField('Numeric amount', amountInput);
 
+  const inflInput = document.createElement('input');
+  inflInput.type = 'number';
+  inflInput.min = '-10';
+  inflInput.max = '40';
+  inflInput.step = '0.5';
+  inflInput.value = Number.isFinite(event.inflation_pct) ? String(event.inflation_pct) : '';
+  inflInput.placeholder = 'Use the plan’s cost increase setting';
+  inflInput.addEventListener('input', () => {
+    const raw = inflInput.value.trim();
+    event.inflation_pct = raw === '' ? null : Number(raw);
+  });
+  makeField('Goal cost increase (%) (optional)', inflInput);
+
   const notesInput = document.createElement('textarea');
   notesInput.value = event.notes || '';
   notesInput.placeholder = 'Notes or cost assumptions for this milestone…';
@@ -932,7 +1202,7 @@ function renderEvents() {
     heading.className = 'event-card__heading';
     const title = document.createElement('span');
     title.className = 'event-card__index';
-    title.textContent = `Life event ${String(index + 1).padStart(2, '0')}${Number.isFinite(event.year) ? ` · ${event.year}` : ''}`;
+    title.textContent = `Life event ${String(index + 1).padStart(2, '0')}${Number.isFinite(event.year) ? ` · ${event.year}` : ''}${event.origin === 'assumed' ? ' · Assumed by AI' : ''}`;
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'event-card__remove';
@@ -1015,6 +1285,7 @@ function renderAllTimelineViews() {
   renderProfileSnapshot();
   renderEvents();
   if (currentView === 'bubbles') renderBubbleTimeline();
+  renderConfirmationPanel();
 }
 
 function showLifeMap(result) {
@@ -1027,33 +1298,35 @@ function showLifeMap(result) {
 
   currentSummary = String(result.summary || '').trim();
   if (lifeMapSummary) {
-    lifeMapSummary.textContent = currentSummary || 'Review, edit, or delete any milestone bubble. Timing and costs are starting points.';
+    lifeMapSummary.textContent = currentSummary || 'Review your extracted goals and missing values below before calculating.';
   }
 
-  currentEvents = (Array.isArray(result.events) ? result.events : []).map((event) => {
-    const rawYear = event.year === null || event.year === undefined || event.year === '' ? null : Math.round(Number(event.year));
-    const rawAge = event.age === null || event.age === undefined || event.age === '' ? null : Math.round(Number(event.age));
-    const estText = event.estimated_expense == null ? '' : String(event.estimated_expense).trim();
-    const rawAmount = typeof event.expense_amount === 'number' && Number.isFinite(event.expense_amount)
-      ? event.expense_amount
-      : parseNumericCost(estText);
-    const basis = ['stated', 'estimated', 'unknown'].includes(event.expense_basis)
-      ? event.expense_basis
-      : (estText ? 'estimated' : 'unknown');
-    return {
-      _id: `ev-${nextEventId++}`,
-      _order: nextEventId,
-      event: String(event.event || ''),
-      event_type: EVENT_TYPES.includes(event.event_type) ? event.event_type : 'other',
-      year: Number.isFinite(rawYear) ? rawYear : null,
-      age: Number.isFinite(rawAge) ? rawAge : null,
-      event_timeline: String(event.event_timeline || ''),
-      estimated_expense: estText,
-      expense_amount: rawAmount,
-      expense_basis: basis,
-      notes: String(event.notes || ''),
-    };
-  });
+  currentEvents = (Array.isArray(result.events) ? result.events : [])
+    .filter((event) => event && !isRetirementGoal(event))
+    .map((event) => {
+      const rawYear = event.year === null || event.year === undefined || event.year === '' ? null : Math.round(Number(event.year));
+      const rawAge = event.age === null || event.age === undefined || event.age === '' ? null : Math.round(Number(event.age));
+      const estText = event.cost_today == null ? (event.estimated_expense == null ? '' : String(event.estimated_expense).trim()) : String(event.cost_today).trim();
+      const rawAmount = typeof event.expense_amount === 'number' && Number.isFinite(event.expense_amount)
+        ? event.expense_amount
+        : parseNumericCost(estText);
+      const rawInfl = event.inflation_pct !== undefined && event.inflation_pct !== null && event.inflation_pct !== '' ? Number(event.inflation_pct) : null;
+      return {
+        _id: `ev-${nextEventId++}`,
+        _order: nextEventId,
+        event: String(event.event || ''),
+        event_type: EVENT_TYPES.includes(event.event_type) ? event.event_type : 'other',
+        year: Number.isFinite(rawYear) ? rawYear : null,
+        age: Number.isFinite(rawAge) ? rawAge : null,
+        event_timeline: String(event.event_timeline || ''),
+        estimated_expense: estText,
+        expense_amount: rawAmount,
+        inflation_pct: Number.isFinite(rawInfl) ? rawInfl : null,
+        expense_basis: estText ? 'stated' : 'unknown',
+        origin: 'mentioned',
+        notes: String(event.notes || ''),
+      };
+    });
 
   sortEventsChronologically();
   selectedEventId = currentEvents[0]?._id || null;
@@ -1061,18 +1334,27 @@ function showLifeMap(result) {
   lifeMap.hidden = false;
   setTimelineView(currentView);
   renderAllTimelineViews();
+  renderConfirmationPanel(result.followUpQuestions || null);
   lifeMap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  status.textContent = `Your life map is ready with ${currentEvents.length} ${currentEvents.length === 1 ? 'event' : 'events'}. Click any bubble to edit or delete it.`;
+  const missingCount = Array.isArray(result.missingFields) ? result.missingFields.length : 0;
+  status.textContent = missingCount > 0
+    ? `We found ${currentEvents.length} life event${currentEvents.length === 1 ? '' : 's'}. Add the ${missingCount} missing detail${missingCount === 1 ? '' : 's'} below before seeing your plan.`
+    : `We found ${currentEvents.length} life event${currentEvents.length === 1 ? '' : 's'}. Review your details below, then show your plan.`;
   status.removeAttribute('data-state');
 }
 
 async function readApiError(response, fallback, endpoint) {
   const payload = await response.json().catch(() => null);
-  if (payload?.error) return payload.error;
-  if (response.status === 404 || response.status === 405) {
-    return `${endpoint} is not available on this server (HTTP ${response.status}). Open Fin Get from the running node server.js URL (npm start), not a static preview server, and restart any older server.js instance.`;
+  if (response.status === 401) {
+    window.FinGetAuth?.openSignIn?.().catch(() => {});
+    return payload?.error || 'Please sign in again to continue.';
   }
-  return `${fallback} (HTTP ${response.status})`;
+  if (response.status === 404 || response.status === 405) {
+    return endpoint === '/api/transcribe'
+      ? 'Voice transcription is unavailable right now. Please try again or type your story.'
+      : 'Story understanding is unavailable right now. Please try again in a moment.';
+  }
+  return fallback;
 }
 
 async function runVoicePipeline(audioBlob, extension) {
@@ -1086,8 +1368,8 @@ async function runVoicePipeline(audioBlob, extension) {
     setVoicePipelineStep('transcribe');
     setOverlay(
       'transcribing',
-      'Transcribing with ElevenLabs',
-      'Converting your recorded audio into text…',
+      'Writing it down',
+      'Turning your recording into words…',
       'Working…',
     );
     voiceOverlayStop.disabled = true;
@@ -1101,7 +1383,7 @@ async function runVoicePipeline(audioBlob, extension) {
       signal: requestController.signal,
     });
     if (!transcribeResponse.ok) {
-      throw new Error(await readApiError(transcribeResponse, 'ElevenLabs could not transcribe this recording.', '/api/transcribe'));
+      throw new Error(await readApiError(transcribeResponse, 'We could not write down that recording. Please try again.', '/api/transcribe'));
     }
     const transcribeResult = await transcribeResponse.json().catch(() => ({}));
 
@@ -1110,19 +1392,19 @@ async function runVoicePipeline(audioBlob, extension) {
       throw new Error('No speech was detected in that recording. Please try again.');
     }
 
-    // Show transcript immediately before sending it to Gemma 4
+    // Show transcript immediately before understanding the story.
     story.value = transcript;
     updateCount();
     voiceOverlayTranscript.textContent = transcript;
     voiceOverlayTranscript.hidden = false;
 
-    // Phase 3: Send transcribed text to Gemma 4 (Sarvam AI)
+    // Send the editable transcript for life event extraction.
     failedStep = 'analyze';
     setVoicePipelineStep('analyze');
     setOverlay(
       'analyzing',
-      'Sending transcript to Gemma 4',
-      'Organizing your words into editable life events…',
+      'Understanding your story',
+      'Finding life events for you to review…',
       'Working…',
     );
     voiceOverlayStop.disabled = true;
@@ -1134,7 +1416,7 @@ async function runVoicePipeline(audioBlob, extension) {
       signal: requestController.signal,
     });
     if (!analyzeResponse.ok) {
-      throw new Error(await readApiError(analyzeResponse, 'Gemma 4 could not organize the transcript.', '/api/life-events'));
+      throw new Error(await readApiError(analyzeResponse, 'We could not understand your story. Please try again.', '/api/life-events'));
     }
     const result = await analyzeResponse.json().catch(() => ({}));
 
@@ -1157,7 +1439,7 @@ async function runVoicePipeline(audioBlob, extension) {
     setVoicePipelineStep(failedStep, { isError: true });
     setOverlay(
       'error',
-      failedStep === 'transcribe' ? 'Transcription failed' : 'Gemma 4 analysis failed',
+      failedStep === 'transcribe' ? 'Could not write it down' : 'Could not understand your story',
       error.message || 'Please try again.',
       'Close',
     );
@@ -1175,10 +1457,10 @@ async function analyzeStory(payload, isAudio = false) {
   setVoicePipelineStep('analyze', { visible: isAudio });
   setOverlay(
     'analyzing',
-    isAudio ? 'Transcribing with ElevenLabs' : 'Sending story to Gemma 4',
+    isAudio ? 'Writing it down' : 'Understanding your story',
     isAudio
-      ? 'ElevenLabs is turning your audio into text. Gemma 4 will then find the life events.'
-      : 'Gemma 4 is organizing your story into editable life events.',
+      ? 'Turning your recording into words, then finding life events to review.'
+      : 'Finding life events and details for you to review.',
     'Working…',
   );
   voiceOverlayStop.disabled = true;
@@ -1214,6 +1496,9 @@ async function analyzeStory(payload, isAudio = false) {
 }
 
 async function startRecording() {
+  const signedIn = await window.FinGetAuth?.ensureSignedIn?.();
+  if (!signedIn) return;
+
   if (recorder?.state === 'recording') {
     setOverlay('stopping', 'Finishing your recording', 'Your audio will be transcribed and organized next.', 'Finishing…');
     voiceOverlayStop.disabled = true;
@@ -1340,20 +1625,22 @@ voiceOverlay.addEventListener('close', () => {
   voiceOverlayStop.disabled = false;
 });
 
-form.addEventListener('submit', (event) => {
+form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const text = story.value.trim();
   const profile = readProfileInputs();
-  if (text.length < 20 && !profile) {
+  if (text.length < 3 && !profile) {
     story.setAttribute('aria-invalid', 'true');
-    help.textContent = 'Add a little more about your plans, or fill in a few financial details below.';
-    status.textContent = 'Share a few sentences or open the optional financial details drawer to begin.';
+    help.textContent = 'Share even a short line about yourself or your plans, and Fin Get will estimate the rest.';
+    status.textContent = 'Write a brief note, speak your story, or enter any single detail to begin.';
     status.dataset.state = 'error';
     story.focus();
     return;
   }
   story.removeAttribute('aria-invalid');
-  help.textContent = 'Rough amounts are fine. Include your currency and whether each is monthly or yearly.';
+  help.textContent = 'Missing values stay blank and we’ll ask before calculating.';
+  const signedIn = await window.FinGetAuth?.ensureSignedIn?.();
+  if (!signedIn) return;
   analyzeStory(JSON.stringify({ text, profile }), false);
 });
 
@@ -1374,6 +1661,7 @@ addEventButton.addEventListener('click', () => {
     estimated_expense: '',
     expense_amount: null,
     expense_basis: 'unknown',
+    origin: 'mentioned',
     notes: '',
   };
   currentEvents.push(newEvent);
@@ -1389,36 +1677,49 @@ addEventButton.addEventListener('click', () => {
 });
 
 function serializeEvents() {
-  return currentEvents.map((event) => ({
-    event: event.event.trim(),
-    event_type: event.event_type,
-    year: Number.isFinite(event.year) ? event.year : null,
-    age: Number.isFinite(event.age) ? event.age : null,
-    event_timeline: event.event_timeline.trim(),
-    estimated_expense: event.estimated_expense.trim() || null,
-    expense_amount: Number.isFinite(event.expense_amount) ? event.expense_amount : null,
-    expense_basis: event.expense_basis || 'unknown',
-    notes: event.notes.trim(),
-  }));
+  return currentEvents
+    .filter((event) => !isRetirementGoal(event))
+    .map((event) => ({
+      event: event.event.trim(),
+      event_type: event.event_type,
+      year: Number.isFinite(event.year) ? event.year : null,
+      age: Number.isFinite(event.age) ? event.age : null,
+      event_timeline: event.event_timeline.trim(),
+      cost_today: event.estimated_expense.trim() || event.expense_amount || null,
+      estimated_expense: event.estimated_expense.trim() || null,
+      expense_amount: Number.isFinite(event.expense_amount) ? event.expense_amount : null,
+      inflation_pct: Number.isFinite(event.inflation_pct) ? event.inflation_pct : null,
+      expense_basis: event.expense_basis || 'unknown',
+      origin: 'mentioned',
+      notes: event.notes.trim(),
+    }));
 }
 
 function getMergedProfile() {
   const fromInputs = readProfileInputs() || {};
   const merged = { ...(currentProfile || {}) };
   for (const [key, value] of Object.entries(fromInputs)) {
-    if (value !== null && value !== undefined && value !== '') {
+    if (Array.isArray(value)) {
+      merged[key] = value;
+    } else if (value !== null && value !== undefined && value !== '') {
       merged[key] = value;
     }
   }
+  merged.loans = loansState.filter((l) => l.monthly_emi || l.outstanding_principal);
+  merged.lock_in_assets = lockInState.filter((a) => a.balance);
+  merged.other_income = otherIncomeState.filter((o) => o.monthly_amount);
+  merged.dependents = dependentsState.filter((d) => d.name || d.age !== '' || d.monthly_expense_today);
   return merged;
 }
 
 const NUDGE_META = {
-  current_age: { label: 'Current age', type: 'number', placeholder: 'e.g. 30', min: 18, max: 95 },
-  target_retirement_age: { label: 'Target retirement age', type: 'number', placeholder: 'e.g. 60', min: 19, max: 99 },
-  income: { label: 'Income (amount & period)', type: 'text', placeholder: 'e.g. ₹1.2L / month' },
-  savings: { label: 'Current savings total', type: 'text', placeholder: 'e.g. ₹15L' },
-  expenses: { label: 'Usual expenses (amount & period)', type: 'text', placeholder: 'e.g. ₹50,000 / month' },
+  current_age: { label: 'Current age', type: 'number', placeholder: 'e.g. 40', min: 1, max: 119 },
+  target_retirement_age: { label: 'Age you hope to retire', type: 'number', placeholder: 'e.g. 60', min: 2, max: 119 },
+  plan_end_age: { label: 'Plan through age', type: 'number', placeholder: '95', min: 40, max: 120 },
+  monthly_income: { label: 'Take-home monthly income (after tax)', type: 'text', placeholder: 'e.g. ₹4L / month' },
+  monthly_expenses: { label: 'Usual monthly spending (excluding loan payments)', type: 'text', placeholder: 'e.g. ₹1L / month' },
+  monthly_investment: { label: 'How much do you invest each month?', type: 'text', placeholder: 'e.g. ₹2L / month' },
+  liquid_investments: { label: 'Savings you can withdraw (not emergency cash)', type: 'text', placeholder: 'e.g. ₹30L' },
   retirement_style: {
     label: 'Retirement style',
     type: 'select',
@@ -1443,8 +1744,8 @@ const NUDGE_META = {
 };
 
 const PROTECTION_META = [
-  ['emergency_fund', { label: 'Emergency fund held (optional)', type: 'text', placeholder: 'e.g. ₹3L cash' }],
-  ['health_cover', { label: 'Health insurance cover (optional)', type: 'text', placeholder: 'e.g. ₹10L family floater' }],
+  ['emergency_cash', { label: 'Emergency cash held (optional)', type: 'text', placeholder: 'e.g. ₹9L cash' }],
+  ['health_cover', { label: 'Health insurance cover (optional)', type: 'text', placeholder: 'e.g. ₹20L family floater' }],
   ['life_cover', { label: 'Term / life cover (optional)', type: 'text', placeholder: 'e.g. ₹1 Cr term cover' }],
 ];
 
@@ -1464,7 +1765,7 @@ function openNudgeModal(missingKeys, { includeProtectionOnly = false } = {}) {
   if (nudgeCopy) {
     nudgeCopy.textContent = includeProtectionOnly
       ? 'Add your actual cash buffer and insurance cover so the adequacy cards measure real coverage against your targets.'
-      : 'Fill in these missing values so your Best/Base/Worst scenarios, Monte Carlo simulation, and Gemma 4 report stay grounded in your real numbers.';
+      : 'A few details will help us show a clearer range of possible outcomes and a plan based on your situation.';
   }
 
   const addControl = (key, meta) => {
@@ -1515,8 +1816,8 @@ function setApproveBusy(busy, message = '') {
   if (approveGenerateBtn) {
     approveGenerateBtn.disabled = busy;
     approveGenerateBtn.querySelector('span').textContent = busy
-      ? 'Running simulations & Gemma 4…'
-      : 'Approve & generate report';
+      ? 'Calculating your plan…'
+      : 'Looks right, show my plan';
   }
   if (reportStatus) {
     reportStatus.textContent = message;
@@ -1529,15 +1830,24 @@ async function generateRetirementReport() {
   currentProfile = profile;
   applyProfileToInputs(profile);
   renderProfileSnapshot();
+  renderConfirmationPanel();
 
-  setApproveBusy(true, 'Running 1,000 Monte Carlo trials, scenarios, glide path, and sending approved timeline to Gemma 4…');
+  const missing = window.FinGetReport ? window.FinGetReport.findMissingFields(profile) : [];
+  if (missing.length > 0) {
+    openNudgeModal(missing);
+    return;
+  }
+
+  setApproveBusy(true, 'Preparing your retirement plan…');
   try {
     const response = await fetch('/api/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        confirmed: true,
         profile,
         events: serializeEvents(),
+        assumptions: readAssumptions(),
         transcript: story.value.trim(),
       }),
     });
@@ -1545,6 +1855,7 @@ async function generateRetirementReport() {
       const payload = await response.json().catch(() => null);
       if (payload?.missingFields?.length) {
         setApproveBusy(false, '');
+        renderConfirmationPanel(payload.followUpQuestions || null);
         openNudgeModal(payload.missingFields);
         return;
       }
@@ -1555,9 +1866,10 @@ async function generateRetirementReport() {
     lastReportPayload = result;
     currentProfile = result.profile || currentProfile;
     renderProfileSnapshot();
+    renderConfirmationPanel();
     window.FinGetReport?.renderFullReport(result);
     if (approveHint) {
-      approveHint.textContent = 'Report generated from your approved timeline. Edit any milestone above and click Approve to refresh.';
+      approveHint.textContent = 'Report generated from your confirmed values. Edit any input or goal above and click Confirm to recalculate.';
     }
     setApproveBusy(false, 'Report ready below.');
   } catch (error) {
@@ -1567,12 +1879,6 @@ async function generateRetirementReport() {
 }
 
 approveGenerateBtn?.addEventListener('click', () => {
-  const merged = getMergedProfile();
-  const missing = window.FinGetReport ? window.FinGetReport.findMissingFields(merged) : [];
-  if (missing.length > 0) {
-    openNudgeModal(missing);
-    return;
-  }
   generateRetirementReport();
 });
 
@@ -1585,7 +1891,7 @@ nudgeForm?.addEventListener('submit', (e) => {
     const key = control.dataset.nudgeKey;
     const raw = control.value.trim();
     if (!raw) return;
-    if (key === 'current_age' || key === 'target_retirement_age') {
+  if (key === 'current_age' || key === 'target_retirement_age' || key === 'plan_end_age') {
       updated[key] = Math.round(Number(raw));
     } else {
       updated[key] = raw;
@@ -1603,14 +1909,16 @@ nudgeForm?.addEventListener('submit', (e) => {
   currentProfile = updated;
   if (profileAgeInput && updated.current_age != null) profileAgeInput.value = updated.current_age;
   if (profileRetireAgeInput && updated.target_retirement_age != null) profileRetireAgeInput.value = updated.target_retirement_age;
-  if (profileIncomeInput && updated.income) profileIncomeInput.value = updated.income;
-  if (profileSavingsInput && updated.savings) profileSavingsInput.value = updated.savings;
-  if (profileExpensesInput && updated.expenses) profileExpensesInput.value = updated.expenses;
+  if (profilePlanEndAgeInput && updated.plan_end_age != null) profilePlanEndAgeInput.value = updated.plan_end_age;
+  if (profileIncomeInput && updated.monthly_income) profileIncomeInput.value = updated.monthly_income;
+  if (profileExpensesInput && updated.monthly_expenses) profileExpensesInput.value = updated.monthly_expenses;
+  if (profileInvestmentInput && updated.monthly_investment != null) profileInvestmentInput.value = updated.monthly_investment;
+  if (profileSavingsInput && updated.liquid_investments != null) profileSavingsInput.value = updated.liquid_investments;
   if (profilePlaceInput && updated.place) profilePlaceInput.value = updated.place;
   if (profileCurrencyInput && updated.currency) profileCurrencyInput.value = updated.currency;
-  if (profileEmergencyInput && updated.emergency_fund) profileEmergencyInput.value = updated.emergency_fund;
-  if (profileHealthCoverInput && updated.health_cover) profileHealthCoverInput.value = updated.health_cover;
-  if (profileLifeCoverInput && updated.life_cover) profileLifeCoverInput.value = updated.life_cover;
+  if (profileEmergencyInput && updated.emergency_cash != null) profileEmergencyInput.value = updated.emergency_cash;
+  if (profileHealthCoverInput && updated.health_cover != null) profileHealthCoverInput.value = updated.health_cover;
+  if (profileLifeCoverInput && updated.life_cover != null) profileLifeCoverInput.value = updated.life_cover;
   if (updated.retirement_style) {
     selectedStyle = updated.retirement_style;
     syncToggleButtons(styleButtons, selectedStyle, 'style');
@@ -1691,3 +1999,21 @@ exportButton.addEventListener('click', () => {
 });
 
 updateCount();
+
+// Restore the signed-in user's most recently generated report on page reload.
+fetch('/api/report')
+  .then(async (response) => {
+    if (!response.ok) return null;
+    return response.json();
+  })
+  .then((saved) => {
+    if (!saved?.report) return;
+    lastReportPayload = saved;
+    currentProfile = saved.profile || currentProfile;
+    currentEvents = (Array.isArray(saved.events) ? saved.events : []).map((event) => ({ ...event }));
+    applyProfileToInputs(currentProfile);
+    renderProfileSnapshot();
+    window.FinGetReport?.renderFullReport(saved);
+    if (approveHint) approveHint.textContent = 'Your latest report is saved. Edit your timeline and click Approve to replace it with an updated report.';
+  })
+  .catch(() => {});

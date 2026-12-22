@@ -3,7 +3,14 @@ import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { computeRetirementReport, findMissingReportFields } from './finance.js';
+import {
+  computeRetirementReport,
+  formatMoney,
+  isRetirementMilestone,
+  normalizeGoals,
+  normalizeProfile,
+  validatePlanInputs,
+} from './finance.js';
 import { renderReportPdf } from './pdf.js';
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)));
@@ -18,7 +25,7 @@ if (existsSync(envFile)) {
 const port = Number(process.env.PORT || 3000);
 const maxAudioBytes = 15 * 1024 * 1024;
 
-const EVENT_TYPES = ['home', 'family', 'health', 'career', 'education', 'travel', 'retirement', 'vehicle', 'other'];
+const EVENT_TYPES = ['home', 'family', 'health', 'career', 'education', 'travel', 'vehicle', 'other'];
 
 const lifePlanSchema = {
   type: 'object',
@@ -30,26 +37,101 @@ const lifePlanSchema = {
       properties: {
         current_age: { type: ['integer', 'null'] },
         target_retirement_age: { type: ['integer', 'null'] },
-        income: { type: ['string', 'null'] },
-        savings: { type: ['string', 'null'] },
-        expenses: { type: ['string', 'null'] },
+        plan_end_age: { type: ['integer', 'null'] },
+        monthly_income: { type: ['string', 'null'] },
+        monthly_expenses: { type: ['string', 'null'] },
+        monthly_investment: { type: ['string', 'null'] },
+        annual_step_up_pct: { type: ['number', 'null'] },
+        liquid_investments: { type: ['string', 'null'] },
+        emergency_cash: { type: ['string', 'null'] },
+        health_cover: { type: ['string', 'null'] },
+        life_cover: { type: ['string', 'null'] },
         retirement_style: { type: ['string', 'null'], enum: ['scale_back', 'double_down', null] },
         saving_types: { type: ['string', 'null'] },
         risk_appetite: { type: ['string', 'null'], enum: ['low', 'medium', 'high', null] },
         place: { type: ['string', 'null'] },
         currency: { type: ['string', 'null'] },
+        loans: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              name: { type: 'string' },
+              monthly_emi: { type: ['string', 'null'] },
+              end_year: { type: ['integer', 'null'] },
+              outstanding_principal: { type: ['string', 'null'] },
+            },
+            required: ['name', 'monthly_emi', 'end_year', 'outstanding_principal'],
+          },
+        },
+        lock_in_assets: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              name: { type: 'string' },
+              type: { type: 'string' },
+              balance: { type: ['string', 'null'] },
+              rate_pct: { type: ['number', 'null'] },
+              available_year: { type: ['integer', 'null'] },
+              monthly_contribution: { type: ['string', 'null'] },
+            },
+            required: ['name', 'type', 'balance', 'rate_pct', 'available_year', 'monthly_contribution'],
+          },
+        },
+        other_income: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              name: { type: 'string' },
+              monthly_amount: { type: ['string', 'null'] },
+              start_year: { type: ['integer', 'null'] },
+              end_year: { type: ['integer', 'null'] },
+              grows_with_inflation: { type: 'boolean' },
+            },
+            required: ['name', 'monthly_amount', 'start_year', 'end_year', 'grows_with_inflation'],
+          },
+        },
+        dependents: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              name: { type: 'string' },
+              age: { type: ['integer', 'null'] },
+              independent_age: { type: ['integer', 'null'] },
+              monthly_expense_today: { type: ['string', 'null'] },
+            },
+            required: ['name', 'age', 'independent_age', 'monthly_expense_today'],
+          },
+        },
       },
       required: [
         'current_age',
         'target_retirement_age',
-        'income',
-        'savings',
-        'expenses',
+        'plan_end_age',
+        'monthly_income',
+        'monthly_expenses',
+        'monthly_investment',
+        'annual_step_up_pct',
+        'liquid_investments',
+        'emergency_cash',
+        'health_cover',
+        'life_cover',
         'retirement_style',
         'saving_types',
         'risk_appetite',
         'place',
         'currency',
+        'loans',
+        'lock_in_assets',
+        'other_income',
+        'dependents',
       ],
     },
     summary: { type: 'string' },
@@ -64,9 +146,8 @@ const lifePlanSchema = {
           year: { type: ['integer', 'null'] },
           age: { type: ['integer', 'null'] },
           event_timeline: { type: 'string' },
-          estimated_expense: { type: ['string', 'null'] },
-          expense_amount: { type: ['number', 'null'] },
-          expense_basis: { type: 'string', enum: ['stated', 'estimated', 'unknown'] },
+          cost_today: { type: ['string', 'null'] },
+          inflation_pct: { type: ['number', 'null'] },
           notes: { type: 'string' },
         },
         required: [
@@ -75,9 +156,8 @@ const lifePlanSchema = {
           'year',
           'age',
           'event_timeline',
-          'estimated_expense',
-          'expense_amount',
-          'expense_basis',
+          'cost_today',
+          'inflation_pct',
           'notes',
         ],
       },
@@ -89,32 +169,79 @@ const lifePlanSchema = {
 function sanitizeProfileInput(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const cleanText = (val) => {
+    if (typeof val === 'number' && Number.isFinite(val)) return String(val);
     const s = typeof val === 'string' ? val.replace(/^[\s,，、]+/, '').trim() : '';
     return s || null;
   };
   const cleanInt = (val) => {
     if (val === null || val === undefined || val === '') return null;
     const n = Number(val);
-    return Number.isFinite(n) && n > 0 && n < 130 ? Math.round(n) : null;
+    return Number.isFinite(n) && n >= 0 && n < 130 ? Math.round(n) : null;
+  };
+  const cleanNum = (val) => {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
   };
   const style = raw.retirement_style === 'scale_back' || raw.retirement_style === 'double_down' ? raw.retirement_style : null;
   const risk = raw.risk_appetite === 'low' || raw.risk_appetite === 'medium' || raw.risk_appetite === 'high' ? raw.risk_appetite : null;
+
   const profile = {
     current_age: cleanInt(raw.current_age),
     target_retirement_age: cleanInt(raw.target_retirement_age),
-    income: cleanText(raw.income),
-    savings: cleanText(raw.savings),
-    expenses: cleanText(raw.expenses),
+    plan_end_age: cleanInt(raw.plan_end_age),
+    monthly_income: cleanText(raw.monthly_income ?? raw.income),
+    monthly_expenses: cleanText(raw.monthly_expenses ?? raw.expenses),
+    monthly_investment: cleanText(raw.monthly_investment),
+    annual_step_up_pct: cleanNum(raw.annual_step_up_pct),
+    liquid_investments: cleanText(raw.liquid_investments ?? raw.savings),
+    emergency_cash: cleanText(raw.emergency_cash ?? raw.emergency_fund),
+    health_cover: cleanText(raw.health_cover),
+    life_cover: cleanText(raw.life_cover),
     retirement_style: style,
     saving_types: cleanText(raw.saving_types),
     risk_appetite: risk,
     place: cleanText(raw.place),
     currency: cleanText(raw.currency),
-    emergency_fund: cleanText(raw.emergency_fund),
-    health_cover: cleanText(raw.health_cover),
-    life_cover: cleanText(raw.life_cover),
+    loans: Array.isArray(raw.loans)
+      ? raw.loans.filter((l) => l && typeof l === 'object').map((l) => ({
+        name: cleanText(l.name) || 'Loan',
+        monthly_emi: cleanText(l.monthly_emi),
+        end_year: cleanNum(l.end_year) !== null ? Math.round(Number(l.end_year)) : null,
+        outstanding_principal: cleanText(l.outstanding_principal),
+      }))
+      : [],
+    lock_in_assets: Array.isArray(raw.lock_in_assets)
+      ? raw.lock_in_assets.filter((a) => a && typeof a === 'object').map((a) => ({
+        name: cleanText(a.name) || cleanText(a.type) || 'Locked asset',
+        type: cleanText(a.type) || 'EPF',
+        balance: cleanText(a.balance),
+        rate_pct: cleanNum(a.rate_pct),
+        available_year: cleanNum(a.available_year) !== null ? Math.round(Number(a.available_year)) : null,
+        monthly_contribution: cleanText(a.monthly_contribution),
+      }))
+      : [],
+    other_income: Array.isArray(raw.other_income)
+      ? raw.other_income.filter((o) => o && typeof o === 'object').map((o) => ({
+        name: cleanText(o.name) || 'Other income',
+        monthly_amount: cleanText(o.monthly_amount),
+        start_year: cleanNum(o.start_year) !== null ? Math.round(Number(o.start_year)) : null,
+        end_year: cleanNum(o.end_year) !== null ? Math.round(Number(o.end_year)) : null,
+        grows_with_inflation: Boolean(o.grows_with_inflation),
+      }))
+      : [],
+    dependents: Array.isArray(raw.dependents)
+      ? raw.dependents.filter((d) => d && typeof d === 'object').map((d) => ({
+        name: cleanText(d.name) || 'Dependent',
+        age: cleanInt(d.age),
+        independent_age: cleanInt(d.independent_age),
+        monthly_expense_today: cleanText(d.monthly_expense_today),
+      }))
+      : [],
   };
-  return Object.values(profile).some((v) => v !== null) ? profile : null;
+
+  const hasValue = Object.entries(profile).some(([, v]) => (Array.isArray(v) ? v.length > 0 : v !== null));
+  return hasValue ? profile : null;
 }
 
 function formatProfileContext(profile) {
@@ -122,10 +249,16 @@ function formatProfileContext(profile) {
   const labels = [
     ['Current age', profile.current_age],
     ['Target retirement age', profile.target_retirement_age],
-    ['Income', profile.income],
-    ['Savings', profile.savings],
-    ['Expenses', profile.expenses],
-    ['Retirement style', profile.retirement_style === 'scale_back' ? 'Scale back (simpler, lower-spend life)' : profile.retirement_style === 'double_down' ? 'Double down (more room for travel, hobbies, and activities)' : null],
+    ['Plan end age', profile.plan_end_age],
+    ['Take-home monthly income', profile.monthly_income],
+    ['Monthly expenses', profile.monthly_expenses],
+    ['Actual monthly investment', profile.monthly_investment],
+    ['Annual investment step-up (%)', profile.annual_step_up_pct],
+    ['Liquid investments', profile.liquid_investments],
+    ['Emergency cash', profile.emergency_cash],
+    ['Health cover', profile.health_cover],
+    ['Life cover', profile.life_cover],
+    ['Retirement style', profile.retirement_style === 'scale_back' ? 'Scale back' : profile.retirement_style === 'double_down' ? 'Double down' : null],
     ['Saving types', profile.saving_types],
     ['Risk appetite', profile.risk_appetite],
     ['Planned retirement place', profile.place],
@@ -292,25 +425,22 @@ async function transcribeAndExtract(request, response) {
       },
       body: JSON.stringify({
         model: process.env.SARVAM_MODEL_ID || 'gemma4',
-        temperature: 0.25,
-        max_tokens: 2600,
+        temperature: 0.3,
+        max_tokens: 3400,
         messages: [
           {
             role: 'system',
             content: [
-              `You are Fin Get, a warm, careful financial life-timeline planner. Today's year is ${currentYear}.`,
-              'Interpret the user’s story and any structured financial details to extract:',
-              '1. profile: current_age, target_retirement_age, income (include source, currency, and monthly/yearly period in plain text, e.g. "INR 1.2L/month from software engineering"), savings (amount with currency), expenses (amount with currency and period), retirement_style ("scale_back" for simpler/lower-spend life or "double_down" for more room for travel, hobbies, and activities, else null), saving_types (cash savings, pension, investments, etc.), risk_appetite ("low", "medium", or "high", else null), place (use the planned RETIREMENT location if different from current city), and currency (e.g. "INR", "USD", "GBP"). Use only what the user provided; use null for anything missing. Never invent personal facts.',
-              '2. events: a chronological array of the life events mentioned or directly implied by the user (e.g., marriage, children, buying a car, home, education, career move, health, travel, retirement). Include a Retirement event whenever target_retirement_age or retirement timing is provided.',
-              `For each event, resolve "year" (integer calendar year using ${currentYear} as now, e.g., if age is 30 and an event is at age 35, year is ${currentYear + 5}; or null if impossible to place) and "age" (integer age if current_age is known, else null).`,
-              'Sort events chronologically by year (events with null year at the end).',
-              'Cost estimation rules:',
-              '- If the user gives an explicit amount for an event, keep it, set expense_basis to "stated", fill estimated_expense (formatted with currency symbol/code) and expense_amount (numeric value in that currency).',
-              '- If the user does NOT give an amount for an event AND a currency or place is known (from the prompt or profile), give a realistic, modest planning ballpark cost in that currency adjusted for their place and retirement_style ("scale_back" vs "double_down"). Set expense_basis to "estimated", fill estimated_expense, expense_amount (numeric value in that currency), and briefly explain the rough assumption in notes (e.g., "Rough estimate for Pune; edit to match your plans").',
-              '- For the Retirement event, if usual expenses are known, you may estimate a target retirement corpus as a rough planning ballpark (e.g., ~25x annual spend, nudged slightly lower for scale_back or higher for double_down) and double-check unit arithmetic (for INR: 1 crore = 100 lakh = 10,000,000; e.g., 25 × ₹6 lakh/year = ₹1.5 crore, not 15 lakh). State that rough formula clearly in notes.',
-              '- If neither a cost nor a currency/place is provided, set estimated_expense and expense_amount to null and expense_basis to "unknown", with a short note inviting the user to add a currency or amount.',
-              '- Use "vehicle" for cars/bikes, "family" for marriage/children/dependants, "home" for house/rent/relocation, "education" for studies/kids college, "health" for medical/care, "travel" for trips/sabbatical, "career" for job/business, "retirement" for retiring, else "other".',
-              '3. summary: 1–2 concise sentences reflecting their timeline, retirement style, and risk/savings context. Remind them briefly that estimates are editable starting points, not financial advice.',
+              `You are Fin Get's structured extraction assistant. Today's year is ${currentYear}.`,
+              'STRICT GROUND RULES:',
+              '- Turn ONLY what the user explicitly stated into JSON. NEVER calculate, estimate, convert units, round, or invent any number.',
+              '- Any value not explicitly stated MUST stay null. NEVER guess ages, income, expenses, monthly investment, savings, retirement style, risk appetite, place, currency, or goal costs.',
+              '- NEVER infer monthly_investment from income minus expenses. Only populate monthly_investment if the user explicitly says how much they invest/SIP/save per month.',
+              '- Copy stated money strings verbatim (e.g. "₹1.2L/month", "₹40 lakh", "₹30L"). Do not multiply or divide them.',
+              '- Copy stated loan EMIs, end years, outstanding principals, lock-in assets (EPF/PPF/NPS with rate and availability year), other income (pension/rent), and dependents (with ages and monthly expenses) ONLY when explicitly mentioned; otherwise leave arrays empty and sub-fields null.',
+              '- For events (financial goals): include ONLY non-retirement goals the user explicitly mentioned (home, family, education, vehicle, health, travel, career, other). DO NOT add assumed events. DO NOT include a "Retirement" or "Retirement Corpus Milestone" event — retirement age is an output date, not a goal.',
+              `- If a goal gives an explicit year, keep it; if it only says an age and current_age is explicitly stated, set age (and leave year null unless stated). Set cost_today verbatim if stated, else null. Set inflation_pct only if the user states a goal-specific inflation rate, else null.`,
+              '- summary: 1 concise sentence summarizing only what was extracted and noting that missing details will be requested before calculating.',
               'Return the required JSON schema exactly.',
             ].join(' '),
           },
@@ -350,17 +480,51 @@ async function transcribeAndExtract(request, response) {
     };
     if (inputProfile) {
       for (const [key, value] of Object.entries(inputProfile)) {
-        if (value !== null && (mergedProfile[key] === null || mergedProfile[key] === undefined || mergedProfile[key] === '')) {
+        const hasInput = Array.isArray(value) ? value.length > 0 : value !== null && value !== undefined && value !== '';
+        const hasModel = Array.isArray(mergedProfile[key]) ? mergedProfile[key].length > 0 : mergedProfile[key] !== null && mergedProfile[key] !== undefined && mergedProfile[key] !== '';
+        if (hasInput && !hasModel) {
           mergedProfile[key] = value;
         }
       }
     }
 
+    const sanitizedRaw = sanitizeProfileInput(mergedProfile) || {};
+    const normalizedEvents = result.events
+      .filter((ev) => ev && !isRetirementMilestone(ev))
+      .map((ev) => {
+        const copy = {
+          event: String(ev.event || '').trim() || 'Goal',
+          event_type: EVENT_TYPES.includes(ev.event_type) ? ev.event_type : 'other',
+          year: Number.isFinite(Number(ev.year)) ? Math.round(Number(ev.year)) : null,
+          age: Number.isFinite(Number(ev.age)) ? Math.round(Number(ev.age)) : null,
+          event_timeline: String(ev.event_timeline || ''),
+          cost_today: ev.cost_today ?? null,
+          estimated_expense: ev.cost_today ?? null,
+          inflation_pct: Number.isFinite(Number(ev.inflation_pct)) ? Number(ev.inflation_pct) : null,
+          expense_basis: ev.cost_today ? 'stated' : 'unknown',
+          origin: 'mentioned',
+          notes: String(ev.notes || ''),
+        };
+        if (copy.year === null && Number.isFinite(sanitizedRaw.current_age) && Number.isFinite(copy.age)) {
+          copy.year = currentYear + (copy.age - sanitizedRaw.current_age);
+        } else if (copy.age === null && Number.isFinite(sanitizedRaw.current_age) && Number.isFinite(copy.year)) {
+          copy.age = sanitizedRaw.current_age + (copy.year - currentYear);
+        }
+        return copy;
+      });
+    normalizedEvents.sort((a, b) => (a.year ?? Number.POSITIVE_INFINITY) - (b.year ?? Number.POSITIVE_INFINITY));
+
+    const check = validatePlanInputs(sanitizedRaw, normalizedEvents, {}, currentYear);
+
     sendJson(response, 200, {
       transcript,
-      profile: sanitizeProfileInput(mergedProfile) || {},
+      profile: sanitizedRaw,
+      normalizedProfile: check.normalizedProfile,
       summary: String(result.summary || '').trim(),
-      events: result.events,
+      events: normalizedEvents,
+      missingFields: check.missingFields,
+      followUpQuestions: check.followUpQuestions,
+      validationErrors: check.errors,
     });
   } catch (error) {
     sendJson(response, 502, { error: error.name === 'TimeoutError' ? 'Audio analysis took too long. Please try a shorter recording.' : 'Could not reach the audio and planning services. Please try again.' });
@@ -408,41 +572,76 @@ const reportNarrativeSchema = {
   ],
 };
 
+function moneyUnitLabel(currency, tense = 'today') {
+  const isInr = String(currency || '').toUpperCase() === 'INR';
+  const unit = isInr ? 'rupees' : String(currency || 'money');
+  return tense === 'future' ? `future ${unit}` : `today’s ${unit}`;
+}
+
+function sanitizeNarrativeCopy(text, allDeterministicFunded) {
+  let out = String(text || '');
+  out = out.replace(/(\d+(?:\.\d+)?%)\s*(?:probability|chance)\s+(?:under|at|within)\s+(?:the\s+|a\s+)?\d+(?:\.\d+)?%\s*confidence\s*interval/gi, '$1 chance your money lasts to age 90');
+  if (!allDeterministicFunded) {
+    out = out.replace(/\ball scenarios\b/gi, 'the base scenario');
+  }
+  return out;
+}
+
 function buildFallbackNarrative(report) {
   const m = report.metrics;
   const c = report.assumptions.currency;
+  const todayLbl = moneyUnitLabel(c, 'today');
+  const futureLbl = moneyUnitLabel(c, 'future');
+  const base = report.scenarios.base;
+  const worst = report.scenarios.worst;
+  const mc = report.monteCarlo;
+  const fmt = (n) => formatMoney(n, c);
+
   const gapText = m.fundingGap > 0
-    ? `a projected shortfall of ${m.fundingGap.toLocaleString()} ${c}`
-    : `a projected surplus of ${Math.abs(m.fundingGap).toLocaleString()} ${c}`;
+    ? `a shortfall of ${fmt(m.fundingGap)} (${futureLbl})`
+    : `a surplus of ${fmt(Math.abs(m.fundingGap))} (${futureLbl})`;
+
+  const worstNote = worst.affordability.affordable
+    ? `In the worst case (${report.assumptions.worst.preReturnPct}% / ${report.assumptions.worst.postReturnPct}% return, ${report.assumptions.worst.inflationPct}% inflation), extra saving of ${fmt(worst.extraMonthlySaving)}/month (${todayLbl}) fits your surplus.`
+    : `In the worst case, extra saving of ${fmt(worst.extraMonthlySaving)}/month (${todayLbl}) exceeds your ${fmt(worst.affordability.surplus)}/month surplus (${todayLbl}): saving alone cannot fix this plan.${worst.affordability.laterRetirementAge ? ` Retiring at age ${worst.affordability.laterRetirementAge}` : ''}${worst.affordability.laterRetirementAge && worst.affordability.lowerMonthlySpend !== null ? ' or' : ''}${worst.affordability.lowerMonthlySpend !== null ? ` lowering monthly spending to ${fmt(worst.affordability.lowerMonthlySpend)} (${todayLbl})` : ''} balances the worst case.`;
+
   return {
-    executive_headline: `${m.readinessScore}% funded toward your ${report.inputs.retireAge} retirement target`,
-    executive_summary: `Based on your approved profile and timeline, your base case shows ${gapText} against a target of ${m.requiredCorpus.toLocaleString()} ${c} through age 95. Adjust assumptions or monthly savings to explore different paths. This report is for planning education, not financial advice.`,
-    scenario_commentary: `Best, base, and worst scenarios shift investment returns and inflation around your ${report.inputs.riskAppetite} risk profile to illustrate a realistic range of outcomes.`,
+    executive_headline: report.freedom.headline,
+    executive_summary: `At your target retirement age of ${report.inputs.retireAge}, the base case projects ${fmt(m.projectedCorpus)} vs. ${fmt(m.requiredCorpus)} required (${futureLbl}; ${m.fundedPct.toFixed(1)}% funded, ${gapText}). With a safe monthly spend of ${fmt(report.freedom.safeMonthlySpend)} (${todayLbl}) at age ${report.inputs.retireAge} and ${report.freedom.runwayMonths ?? '—'} months of liquid runway, this report is planning education, not personal financial advice.`,
+    scenario_commentary: `Base (${report.assumptions.base.preReturnPct}% pre / ${report.assumptions.base.postReturnPct}% post, ${report.assumptions.base.inflationPct}% inflation) reaches ${base.fundedPct.toFixed(1)}% funded. ${worstNote}`,
     longevity_commentary: report.longevity.baseSurvivesTo100
-      ? `In the base case, your projected corpus remains funded through age 100.`
-      : `In the base case, your corpus depletes around age ${m.depletionAgeBase ?? 'before 100'}. Extra monthly savings of ${report.longevity.extraMonthlyFor100.toLocaleString()} ${c} would help bridge age 95 to 100.`,
-    monte_carlo_commentary: `Across ${report.monteCarlo.trials} randomized return paths, your plan stays funded past age 95 in ${report.monteCarlo.probability95}% of simulations and past age 100 in ${report.monteCarlo.probability100}%.`,
-    emergency_note: `Aim for ${report.adequacy.emergency.monthsTarget} months of essential expenses in liquid savings (${report.adequacy.emergency.target.toLocaleString()} ${c}).`,
-    health_note: `Benchmark medical protection at roughly ${report.adequacy.health.target.toLocaleString()} ${c} to shield your corpus from unexpected care costs.`,
-    life_note: `Benchmark term life cover around ${report.adequacy.life.target.toLocaleString()} ${c} if others rely on your income.`,
-    allocation_commentary: `Your glide path gradually tapers equity exposure from ${report.glidePath[0]?.equity}% today to ${report.glidePath.find((g) => g.age === report.inputs.retireAge)?.equity ?? 45}% at retirement to reduce sequence-of-returns risk.`,
+      ? `In the base case, your corpus lasts past age 100.`
+      : `In the base case, your corpus depletes at age ${m.depletionAgeBase} (plan end age is ${report.inputs.planEndAge}).`,
+    monte_carlo_commentary: `Across ${mc.trials.toLocaleString()} fixed-seed trials, you have a ${mc.probability90}% chance your money lasts to age 90, a ${mc.probability95}% chance your money lasts to age 95, and a ${mc.probability100}% chance your money lasts to age 100.`,
+    emergency_note: report.adequacy.emergency.months !== null
+      ? `You hold ${report.adequacy.emergency.months} months of essential spending + EMIs (${fmt(report.adequacy.emergency.stated)}, ${todayLbl}). Target 6 to 12 months (${fmt(report.adequacy.emergency.target)}–${fmt(report.adequacy.emergency.targetMax)}, ${todayLbl}).`
+      : `Emergency cash is not provided yet. Target 6 to 12 months of essential spending + EMIs (${fmt(report.adequacy.emergency.target)}–${fmt(report.adequacy.emergency.targetMax)}, ${todayLbl}).`,
+    health_note: report.adequacy.health.stated !== null
+      ? `Health cover stated: ${fmt(report.adequacy.health.stated)} vs. ${fmt(report.adequacy.health.target)} benchmark (${todayLbl}).`
+      : `Health cover is not provided yet. Benchmark: ${fmt(report.adequacy.health.target)} (${todayLbl}).`,
+    life_note: report.adequacy.life.stated !== null
+      ? `Life cover gap is ${fmt(report.adequacy.life.gap)} (${todayLbl}) after deducting liquid assets (${fmt(report.adequacy.life.liquidAssetsDeducted)}) and existing cover (${fmt(report.adequacy.life.stated)}).`
+      : `Life cover is not provided yet. Net need before existing cover is ${fmt(report.adequacy.life.target)} (${todayLbl}).`,
+    allocation_commentary: `Your illustrative glide path shifts equity from ${report.glidePath[0]?.equity}% today to ${report.glidePath.find((g) => g.age === report.inputs.retireAge)?.equity ?? 45}% at retirement.`,
     action_plan: [
       {
-        title: m.monthlySavingsGap > 0 ? 'Close the monthly savings gap' : 'Maintain your savings pace',
-        detail: m.monthlySavingsGap > 0
-          ? `Target saving an extra ${m.monthlySavingsGap.toLocaleString()} ${c}/month to reach 100% funded by age 95 in the base case.`
-          : `Your current monthly savings pace already meets the base-case target through age 95.`,
-        priority: m.monthlySavingsGap > 0 ? 'high' : 'low',
+        title: m.extraMonthlySavingBase > 0 ? 'Address the base-case monthly gap' : (worst.affordability.affordable ? 'Review worst-case margin' : 'Adjust retirement age or spending for worst case'),
+        detail: m.extraMonthlySavingBase > 0
+          ? `Invest an extra ${fmt(m.extraMonthlySavingBase)}/month (${todayLbl}) to reach 100% funded in the base case through age ${report.inputs.planEndAge}.`
+          : (worst.affordability.affordable
+            ? `Your base case is ${m.fundedPct.toFixed(1)}% funded, and your surplus can absorb the worst-case saving target.`
+            : worstNote),
+        priority: m.extraMonthlySavingBase > 0 || !worst.affordability.affordable ? 'high' : 'medium',
       },
       {
-        title: 'Confirm emergency fund & insurance cover',
-        detail: 'Verify your liquid cash buffer, health insurance, and term cover against the benchmarks above before taking extra market risk.',
-        priority: 'high',
+        title: 'Build emergency cash to 6–12 months',
+        detail: `Hold ${fmt(report.adequacy.emergency.target)}–${fmt(report.adequacy.emergency.targetMax)} (${todayLbl}) in liquid cash to protect against income or market shocks.`,
+        priority: report.adequacy.emergency.status === 'strong' ? 'low' : 'high',
       },
       {
-        title: 'Rebalance along your glide path',
-        detail: 'Review equity, debt, and cash weights annually as you move closer to retirement.',
-        priority: 'medium',
+        title: 'Check health and term life cover',
+        detail: `Verify health cover against ${fmt(report.adequacy.health.target)} and close any ${fmt(report.adequacy.life.gap)} life cover gap (${todayLbl}).`,
+        priority: report.adequacy.life.gap > 0 || report.adequacy.health.status !== 'strong' ? 'high' : 'low',
       },
     ],
   };
@@ -465,18 +664,63 @@ async function generateReport(request, response) {
     return;
   }
 
-  const profile = sanitizeProfileInput(parsed.profile) || {};
-  const events = Array.isArray(parsed.events) ? parsed.events : [];
-  const missingFields = findMissingReportFields(profile);
-  if (missingFields.length > 0) {
+  if (parsed.confirmed !== true) {
+    sendJson(response, 422, { error: 'Please review and confirm your extracted values on the confirmation screen before calculating.' });
+    return;
+  }
+
+  const rawProfile = sanitizeProfileInput(parsed.profile) || {};
+  const events = Array.isArray(parsed.events) ? parsed.events.filter((e) => e && !isRetirementMilestone(e)) : [];
+  const rawAssumptions = parsed.assumptions && typeof parsed.assumptions === 'object' ? parsed.assumptions : {};
+  const planYear = Number.isFinite(Number(parsed.planYear)) ? Math.round(Number(parsed.planYear)) : new Date().getFullYear();
+
+  const validation = validatePlanInputs(rawProfile, events, rawAssumptions, planYear);
+  if (!validation.valid) {
     sendJson(response, 422, {
-      error: 'Please fill in the missing financial details before generating your report.',
-      missingFields,
+      error: validation.errors.length ? validation.errors.join(' ') : 'Some required values are still missing.',
+      missingFields: validation.missingFields,
+      followUpQuestions: validation.followUpQuestions,
+      validationErrors: validation.errors,
     });
     return;
   }
 
-  const report = computeRetirementReport({ profile, events });
+  let previousFreedom = null;
+  if (database && request.clerkUserId) {
+    try {
+      await ensureReportTable();
+      const prevRow = await database.query(
+        'SELECT report_payload FROM retirement_reports WHERE clerk_user_id = $1',
+        [request.clerkUserId],
+      );
+      previousFreedom = prevRow.rows[0]?.report_payload?.report?.freedom?.snapshot || null;
+    } catch {
+      previousFreedom = null;
+    }
+  }
+
+  let report;
+  try {
+    report = computeRetirementReport({
+      profile: rawProfile,
+      events,
+      assumptions: rawAssumptions,
+      planYear,
+      previousFreedom,
+    });
+  } catch (error) {
+    sendJson(response, error.status || 422, {
+      error: error.message,
+      missingFields: error.missingFields || [],
+      followUpQuestions: error.followUpQuestions || [],
+      validationErrors: error.validationErrors || [],
+    });
+    return;
+  }
+
+  const profile = report.confirmedProfile;
+  const c = report.assumptions.currency;
+  const fmt = (n) => formatMoney(n, c);
   let narrative = buildFallbackNarrative(report);
   let narrativeSource = 'deterministic';
 
@@ -486,66 +730,78 @@ async function generateReport(request, response) {
     const lateAlloc = report.glidePath.find((g) => g.age === 85) || report.glidePath[report.glidePath.length - 1];
 
     const summaryForGemma = {
-      profile: report.inputs,
-      approved_events: events.map((e) => ({
-        event: e.event,
-        type: e.event_type,
-        year: e.year,
-        age: e.age,
-        estimated_expense: e.estimated_expense,
-        expense_basis: e.expense_basis,
-      })),
-      assumptions: report.assumptions,
-      metrics: report.metrics,
-      scenarios: {
-        best: {
-          projectedCorpus: report.scenarios.best.projectedCorpus,
-          readinessScore: report.scenarios.best.readinessScore,
-          depletionAge: report.scenarios.best.depletionAge,
-          inflationAdjustedMonthlyIncome: report.scenarios.best.inflationAdjustedMonthlyIncome,
-        },
-        base: {
-          projectedCorpus: report.scenarios.base.projectedCorpus,
-          readinessScore: report.scenarios.base.readinessScore,
-          depletionAge: report.scenarios.base.depletionAge,
-          inflationAdjustedMonthlyIncome: report.scenarios.base.inflationAdjustedMonthlyIncome,
-        },
-        worst: {
-          projectedCorpus: report.scenarios.worst.projectedCorpus,
-          readinessScore: report.scenarios.worst.readinessScore,
-          depletionAge: report.scenarios.worst.depletionAge,
-          inflationAdjustedMonthlyIncome: report.scenarios.worst.inflationAdjustedMonthlyIncome,
-        },
+      freedom_headline: report.freedom.headline,
+      freedom_delta_years: report.freedom.deltaYears,
+      freedom_delta_reason: report.freedom.deltaReason,
+      safe_monthly_spend_today: fmt(report.freedom.safeMonthlySpend),
+      runway_months: report.freedom.runwayMonths,
+      currency: c,
+      today_money_label: moneyUnitLabel(c, 'today'),
+      future_money_label: moneyUnitLabel(c, 'future'),
+      inputs: {
+        currentAge: report.inputs.currentAge,
+        retireAge: report.inputs.retireAge,
+        planEndAge: report.inputs.planEndAge,
+        monthlyIncomeToday: fmt(report.inputs.monthlyIncome),
+        monthlyExpensesToday: fmt(report.inputs.monthlyExpenses),
+        currentMonthlyEmiToday: fmt(report.inputs.currentMonthlyEmi),
+        monthlyInvestmentToday: fmt(report.inputs.monthlyInvestment),
+        surplusMonthlyToday: fmt(report.metrics.surplusMonthly),
+        annualStepUpPct: report.inputs.annualStepUpPct,
+        liquidInvestmentsToday: fmt(report.inputs.liquidInvestments),
+        retirementStyle: report.inputs.retirementStyle,
+        riskAppetite: report.inputs.riskAppetite,
+        place: report.inputs.place,
       },
-      longevity_to_100: report.longevity,
+      assumptions: report.assumptions,
+      base_case: {
+        projectedCorpusFuture: fmt(report.scenarios.base.projectedCorpus),
+        requiredCorpusFuture: fmt(report.scenarios.base.requiredCorpus),
+        fundedPct: `${report.scenarios.base.fundedPct.toFixed(1)}%`,
+        depletionAge: report.scenarios.base.depletionAge,
+        extraMonthlySavingToday: fmt(report.scenarios.base.extraMonthlySaving),
+        affordable: report.scenarios.base.affordability.affordable,
+        retireMonthlyFuture: fmt(report.scenarios.base.inflationAdjustedMonthlyIncome),
+        retireMonthlyToday: fmt(report.scenarios.base.todayMonthlyIncome),
+      },
+      worst_case: {
+        projectedCorpusFuture: fmt(report.scenarios.worst.projectedCorpus),
+        requiredCorpusFuture: fmt(report.scenarios.worst.requiredCorpus),
+        fundedPct: `${report.scenarios.worst.fundedPct.toFixed(1)}%`,
+        depletionAge: report.scenarios.worst.depletionAge,
+        extraMonthlySavingToday: fmt(report.scenarios.worst.extraMonthlySaving),
+        affordable: report.scenarios.worst.affordability.affordable,
+        affordabilityMessage: report.scenarios.worst.affordability.message,
+        laterRetirementAge: report.scenarios.worst.affordability.laterRetirementAge,
+        lowerMonthlySpendToday: report.scenarios.worst.affordability.lowerMonthlySpend !== null ? fmt(report.scenarios.worst.affordability.lowerMonthlySpend) : null,
+      },
+      all_deterministic_scenarios_funded: report.metrics.allDeterministicFunded,
       monte_carlo: {
         trials: report.monteCarlo.trials,
-        probability90: report.monteCarlo.probability90,
-        probability95: report.monteCarlo.probability95,
-        probability100: report.monteCarlo.probability100,
+        chance_lasts_to_90: `${report.monteCarlo.probability90}%`,
+        chance_lasts_to_95: `${report.monteCarlo.probability95}%`,
+        chance_lasts_to_100: `${report.monteCarlo.probability100}%`,
+      },
+      goals: report.goalPlans.map((g) => ({
+        name: g.event,
+        year: g.year,
+        costToday: fmt(g.costToday),
+        futureCost: fmt(g.futureCost),
+        inflationPct: `${g.inflationPct}%`,
+        monthlySavingToday: fmt(g.monthlySavingNeeded),
+      })),
+      adequacy: {
+        emergency_months: report.adequacy.emergency.months,
+        emergency_target_range_today: `${fmt(report.adequacy.emergency.target)}–${fmt(report.adequacy.emergency.targetMax)}`,
+        health_status: report.adequacy.health.status,
+        health_target_today: fmt(report.adequacy.health.target),
+        life_cover_gap_today: fmt(report.adequacy.life.gap),
+        life_status: report.adequacy.life.status,
       },
       glide_path_snapshots: {
         today: startAlloc,
         at_retirement: retireAlloc,
         at_age_85: lateAlloc,
-      },
-      adequacy: {
-        emergency: {
-          target: report.adequacy.emergency.target,
-          stated: report.adequacy.emergency.stated,
-          status: report.adequacy.emergency.status,
-          monthsTarget: report.adequacy.emergency.monthsTarget,
-        },
-        health: {
-          target: report.adequacy.health.target,
-          stated: report.adequacy.health.stated,
-          status: report.adequacy.health.status,
-        },
-        life: {
-          target: report.adequacy.life.target,
-          stated: report.adequacy.life.stated,
-          status: report.adequacy.life.status,
-        },
       },
     };
 
@@ -558,22 +814,26 @@ async function generateReport(request, response) {
         },
         body: JSON.stringify({
           model: process.env.SARVAM_MODEL_ID || 'gemma4',
-          temperature: 0.3,
+          temperature: 0.2,
           max_tokens: 2200,
           messages: [
             {
               role: 'system',
               content: [
-                'You are Fin Get, writing a warm, clear, executive retirement briefing based on pre-computed deterministic financial projections and the user’s approved life-event timeline.',
-                'CRITICAL: Never alter, recompute, or contradict any of the numbers supplied in the JSON. Reference the exact currency, ages, probabilities, scenarios, and approved milestone events provided.',
-                'Keep every paragraph crisp (1–3 sentences), plain-spoken, and practical. Clearly frame everything as planning education, not personalized investment or tax advice.',
-                'For action_plan, return 3 to 5 specific, prioritized actions grounded directly in the user’s milestones, monthly savings gap, emergency/insurance status, and glide path.',
-                'Return the required JSON schema exactly.',
+                'You are Fin Get, explaining pre-computed retirement projections using ONLY the exact formatted strings supplied in the JSON.',
+                'CRITICAL RULES:',
+                '- NEVER calculate, estimate, round, or alter any number. Copy supplied formatted strings verbatim.',
+                '- Use the freedom_headline verbatim as executive_headline.',
+                '- For Monte Carlo, say "X% chance your money lasts to age 90" (or 95, or 100). NEVER say "confidence interval".',
+                `- NEVER claim a saving amount covers "all scenarios" unless all_deterministic_scenarios_funded is true.`,
+                `- Label every monetary amount as ${moneyUnitLabel(c, 'today')} or ${moneyUnitLabel(c, 'future')}.`,
+                '- List key assumptions and state clearly that this is planning education, not personal financial advice.',
+                '- Keep every paragraph crisp (1–3 sentences). Return the required JSON schema exactly.',
               ].join(' '),
             },
             {
               role: 'user',
-              content: `Write the narrative report sections for this approved retirement plan:\n\n${JSON.stringify(summaryForGemma)}`,
+              content: `Explain these pre-computed retirement results:\n\n${JSON.stringify(summaryForGemma)}`,
             },
           ],
           response_format: {
@@ -592,7 +852,23 @@ async function generateReport(request, response) {
       if (sarvamResponse.ok) {
         const parsedNarrative = parseModelJson(modelPayload.choices?.[0]?.message?.content);
         if (parsedNarrative && Array.isArray(parsedNarrative.action_plan)) {
-          narrative = parsedNarrative;
+          const clean = (s) => sanitizeNarrativeCopy(s, report.metrics.allDeterministicFunded);
+          narrative = {
+            executive_headline: report.freedom.headline,
+            executive_summary: clean(parsedNarrative.executive_summary),
+            scenario_commentary: clean(parsedNarrative.scenario_commentary),
+            longevity_commentary: clean(parsedNarrative.longevity_commentary),
+            monte_carlo_commentary: clean(parsedNarrative.monte_carlo_commentary),
+            emergency_note: clean(parsedNarrative.emergency_note),
+            health_note: clean(parsedNarrative.health_note),
+            life_note: clean(parsedNarrative.life_note),
+            allocation_commentary: clean(parsedNarrative.allocation_commentary),
+            action_plan: parsedNarrative.action_plan.map((act) => ({
+              title: clean(act.title),
+              detail: clean(act.detail),
+              priority: act.priority,
+            })),
+          };
           narrativeSource = 'gemma4';
         }
       }
@@ -603,7 +879,7 @@ async function generateReport(request, response) {
 
   sendJson(response, 200, {
     profile,
-    events,
+    events: report.goalPlans,
     report,
     narrative,
     narrativeSource,
@@ -627,16 +903,13 @@ async function downloadReportPdf(request, response) {
     return;
   }
 
-  const profile = sanitizeProfileInput(parsed.profile) || {};
-  const events = Array.isArray(parsed.events) ? parsed.events : [];
+  const rawProfile = sanitizeProfileInput(parsed.profile) || {};
+  const events = Array.isArray(parsed.events) ? parsed.events.filter((e) => e && !isRetirementMilestone(e)) : [];
   let report = parsed.report && typeof parsed.report === 'object' ? parsed.report : null;
+  let profile = report?.confirmedProfile || rawProfile;
   if (!report) {
-    const missingFields = findMissingReportFields(profile);
-    if (missingFields.length > 0) {
-      sendJson(response, 422, { error: 'Complete all required profile details before exporting PDF.', missingFields });
-      return;
-    }
-    report = computeRetirementReport({ profile, events });
+    sendJson(response, 422, { error: 'Generate the retirement report first so the PDF uses the exact same shared result object.' });
+    return;
   }
   const narrative = parsed.narrative && typeof parsed.narrative === 'object'
     ? parsed.narrative

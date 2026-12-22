@@ -19,20 +19,20 @@ const C = {
   ink:       [0.137, 0.102, 0.078], // #231a14
   ink2:      [0.275, 0.224, 0.188], // #463930
   muted:     [0.392, 0.337, 0.298], // #64564c
-  crimson:   [0.545, 0.071, 0.047], // #8b120c
-  ruby:      [0.769, 0.247, 0.208], // #c43f35
-  gold:      [0.784, 0.608, 0.310], // #c89b4f
-  goldDark:  [0.545, 0.384, 0.125], // #8b6220
-  green:     [0.180, 0.435, 0.306], // #2e6f4e
+  crimson:   [0.345, 0.067, 0.082], // #581115 deep oxblood
+  ruby:      [0.463, 0.129, 0.149], // #762126 muted garnet
+  gold:      [0.659, 0.514, 0.275], // #a88346 muted antique gold
+  goldDark:  [0.431, 0.306, 0.094], // #6e4e18
+  green:     [0.149, 0.349, 0.251], // #265940
   greenBg:   [0.910, 0.945, 0.925],
   amberBg:   [0.976, 0.941, 0.855],
-  terra:     [0.722, 0.416, 0.227], // #b86a3a
-  cash:      [0.839, 0.804, 0.757], // #d6cdc1
+  terra:     [0.612, 0.357, 0.204], // #9c5b34
+  cash:      [0.812, 0.773, 0.722], // #cfc5b8
   white:     [1.000, 1.000, 1.000],
   // Pre-blended chart area tints (no transparency group issues)
-  tintCrimson: [0.961, 0.910, 0.894],
-  tintGold:    [0.961, 0.922, 0.824],
-  tintBandIn:  [0.914, 0.824, 0.780],
+  tintCrimson: [0.945, 0.902, 0.898],
+  tintGold:    [0.953, 0.922, 0.847],
+  tintBandIn:  [0.890, 0.812, 0.800],
 };
 
 function sanitizeText(value) {
@@ -74,8 +74,8 @@ function fmtMoney(amount, currency) {
   const abs = Math.abs(amount);
   const code = String(currency || '').trim().toUpperCase();
   if (code === 'INR' || code === '₹' || code === 'RS') {
-    if (abs >= 10_000_000) return `${sign}Rs.${(abs / 10_000_000).toFixed(abs >= 100_000_000 ? 1 : 2).replace(/\.00$/, '')} Cr`;
-    if (abs >= 100_000) return `${sign}Rs.${(abs / 100_000).toFixed(1).replace(/\.0$/, '')} L`;
+    if (abs >= 10_000_000) return `${sign}Rs.${(abs / 10_000_000).toFixed(2)} Cr`;
+    if (abs >= 100_000) return `${sign}Rs.${(abs / 100_000).toFixed(2).replace(/\.00$/, '')} L`;
     return `${sign}Rs.${Math.round(abs).toLocaleString('en-IN')}`;
   }
   const symbol = code === 'USD' ? '$' : code === 'EUR' ? 'EUR ' : code === 'GBP' ? 'GBP ' : (code ? `${code} ` : '');
@@ -199,7 +199,7 @@ class PageCanvas {
     this.ops.push(`q 1 J ${rgb(color)} RG ${lw.toFixed(2)} w ${x1.toFixed(2)} ${this.y(ty1).toFixed(2)} m ${cx1.toFixed(2)} ${this.y(cty1).toFixed(2)} ${cx2.toFixed(2)} ${this.y(cty2).toFixed(2)} ${x2.toFixed(2)} ${this.y(ty2).toFixed(2)} c S Q`);
   }
 
-  circle(cx, cty, r, { fill, stroke, lw = 1.2 } = {}) {
+  circle(cx, cty, r, { fill, stroke, lw = 1.2, dash = null } = {}) {
     const cy = this.y(cty);
     const k = 0.5523 * r;
     const p = [
@@ -210,9 +210,10 @@ class PageCanvas {
       `${(cx + k).toFixed(2)} ${(cy - r).toFixed(2)} ${(cx + r).toFixed(2)} ${(cy - k).toFixed(2)} ${(cx + r).toFixed(2)} ${cy.toFixed(2)} c`,
     ].join(' ');
     const style = fill && stroke ? 'B' : fill ? 'f' : 'S';
+    const d = dash ? `[${dash.join(' ')}] 0 d` : '[] 0 d';
     const cmds = ['q'];
     if (fill) cmds.push(`${rgb(fill)} rg`);
-    if (stroke) cmds.push(`${rgb(stroke)} RG ${lw.toFixed(2)} w`);
+    if (stroke) cmds.push(`${rgb(stroke)} RG ${lw.toFixed(2)} w ${d}`);
     cmds.push(`${p} ${style} Q`);
     this.ops.push(cmds.join(' '));
   }
@@ -395,22 +396,22 @@ function drawCorpusChart(p, x, y, w, h, report) {
 }
 
 function drawBubbleStrip(p, x, y, w, h, events, currency) {
-  const list = Array.isArray(events) ? events.slice(0, 7) : [];
+  const list = Array.isArray(events) ? events.slice(0, 10) : [];
   if (!list.length) {
     p.text('No milestone events recorded.', x + w / 2, y + h / 2 - 4, { size: 9, color: C.muted, align: 'center' });
     return;
   }
   const n = list.length;
-  const padX = 52;
+  const padX = n <= 5 ? 50 : 34;
   const stepX = n === 1 ? 0 : (w - padX * 2) / (n - 1);
-  const wave = [0.34, 0.67, 0.30, 0.65, 0.36, 0.66];
-  const rBase = n <= 4 ? 38 : n <= 6 ? 32 : 27;
+  const wave = [0.30, 0.70, 0.28, 0.68, 0.34, 0.68];
+  const rBase = n <= 4 ? 36 : n <= 6 ? 30 : n <= 8 ? 25 : 23;
 
   const pts = list.map((ev, i) => ({
     ev,
     cx: n === 1 ? x + w / 2 : x + padX + i * stepX,
     cy: y + h * (n === 1 ? 0.5 : n === 2 ? (i === 0 ? 0.38 : 0.64) : wave[i % wave.length]),
-    r: ev.event_type === 'retirement' ? rBase + 4 : rBase,
+    r: ev.event_type === 'retirement' ? rBase + 3 : rBase,
   }));
 
   for (let i = 0; i < pts.length - 1; i += 1) {
@@ -422,18 +423,31 @@ function drawBubbleStrip(p, x, y, w, h, events, currency) {
     const ex = b.cx - Math.cos(ang) * b.r;
     const ey = b.cy - Math.sin(ang) * b.r;
     const dx = (ex - sx) * 0.46;
-    p.cubic(sx, sy, sx + dx, sy, ex - dx, ey, ex, ey, C.ruby, 1.35);
+    p.cubic(sx, sy, sx + dx, sy, ex - dx, ey, ex, ey, C.ruby, 1.2);
   }
 
   pts.forEach(({ ev, cx, cy, r }) => {
     const isRet = ev.event_type === 'retirement';
-    p.circle(cx, cy, r, { fill: isRet ? C.goldSoft : C.card, stroke: isRet ? C.goldDark : C.ruby, lw: 1.6 });
-    const yr = ev.year ? `${ev.year}${ev.age ? ` | ${ev.age}` : ''}` : (ev.event_timeline || '').slice(0, 12);
-    const title = sanitizeText(ev.event || 'Milestone').slice(0, 16);
-    const cost = ev.estimated_expense || (Number.isFinite(ev.expense_amount) ? fmtMoney(ev.expense_amount, currency) : '');
-    p.text(yr, cx, cy - 16, { size: 6.4, font: 'HB', color: C.crimson, align: 'center' });
-    p.text(title, cx, cy - 4, { size: 7.8, font: 'T', color: C.ink, align: 'center' });
-    p.text(cost, cx, cy + 8, { size: 6.6, color: C.muted, align: 'center' });
+    const isAssumed = ev.origin === 'assumed';
+    p.circle(cx, cy, r, {
+      fill: isRet ? C.goldSoft : isAssumed ? C.cardWarm : C.card,
+      stroke: isRet || isAssumed ? C.goldDark : C.ruby,
+      lw: 1.5,
+      dash: isAssumed && !isRet ? [3, 2] : null,
+    });
+    const yr = ev.year ? `${ev.year}` : (ev.event_timeline || '').slice(0, 8);
+    const cost = Number.isFinite(ev.expense_amount) && ev.expense_amount > 0
+      ? fmtMoney(ev.expense_amount, currency)
+      : sanitizeText(ev.estimated_expense || '').slice(0, 10);
+    const fYr = n <= 6 ? 6.2 : 5.4;
+    const fTi = n <= 6 ? 7.2 : 5.6;
+    const fCo = n <= 6 ? 6.2 : 5.3;
+    const titleLines = wrapText(ev.event || 'Milestone', r * 1.72, fTi, 'T', 2);
+    p.text(yr, cx, cy - (titleLines.length === 2 ? 15 : 12), { size: fYr, font: 'HB', color: C.crimson, align: 'center' });
+    titleLines.forEach((line, li) => {
+      p.text(line, cx, cy - (titleLines.length === 2 ? 6 : 2) + li * (fTi + 1), { size: fTi, font: 'T', color: C.ink, align: 'center' });
+    });
+    p.text(cost, cx, cy + (titleLines.length === 2 ? 9 : 8), { size: fCo, color: C.muted, align: 'center' });
   });
 }
 
@@ -538,22 +552,30 @@ export function renderReportPdfBuffer({ profile = {}, events = [], report, narra
   p1.text(`RETIREMENT BRIEFING | ${sanitizeText(report.inputs.place || 'Personal Plan').toUpperCase()} | ${dateStr.toUpperCase()}`, PAGE_W - M, 32, { size: 7.2, font: 'HB', color: C.muted, align: 'right' });
   p1.line(M, 52, PAGE_W - M, 52, C.ink, 1.4);
 
-  // Hero + Readiness Gauge
+  // Hero + Freedom Age Headline + Readiness Gauge
   const heroLeftW = CW - 168;
-  p1.text(`APPROVED LIFE PLAN | ${narrativeSource === 'gemma4' ? 'GEMMA 4 BRIEFING' : 'PLANNING BRIEFING'}`, M, 68, { size: 7.5, font: 'HB', color: C.crimson });
-  const headlineH = p1.paragraph(narrative?.executive_headline || 'Your Retirement Report', M, 82, heroLeftW, { size: 22, leading: 25, font: 'T', color: C.ink, maxLines: 2 });
-  p1.paragraph(narrative?.executive_summary || '', M, 88 + headlineH, heroLeftW, { size: 9.0, leading: 12.2, color: C.ink2, maxLines: 5 });
+  p1.text(`APPROVED LIFE PLAN | ${narrativeSource === 'gemma4' ? 'GEMMA 4 BRIEFING' : 'PLANNING BRIEFING'}`, M, 64, { size: 7.2, font: 'HB', color: C.crimson });
+  const headlineH = p1.paragraph(report.freedom?.headline || narrative?.executive_headline || 'Your Retirement Report', M, 76, heroLeftW, { size: 20, leading: 23, font: 'T', color: C.ink, maxLines: 2 });
+  const deltaStr = report.freedom?.deltaYears
+    ? `Freedom Age moved ${report.freedom.deltaYears > 0 ? `+${report.freedom.deltaYears}` : report.freedom.deltaYears} yrs (${report.freedom.deltaReason || 'updated inputs'}). `
+    : '';
+  const safeLine = report.freedom
+    ? `${deltaStr}Safe monthly spend (k=1): ${fmtMoney(report.freedom.safeMonthlySpend, c)}/mo (today's money) | Liquid runway: ${report.freedom.runwayMonths ?? '-'} months.`
+    : '';
+  p1.text(safeLine, M, 80 + headlineH, { size: 7.5, font: 'HB', color: C.goldDark });
+  p1.paragraph(narrative?.executive_summary || '', M, 94 + headlineH, heroLeftW, { size: 8.6, leading: 11.6, color: C.ink2, maxLines: 5 });
 
   // Gauge card
   const gx = PAGE_W - M - 152;
   p1.roundRect(gx, 66, 152, 114, 12, { fill: C.goldSoft, stroke: C.gold, lw: 0.9 });
-  const gColor = m.readinessScore >= 95 ? C.green : m.readinessScore >= 70 ? C.gold : C.crimson;
-  const gPct = Math.max(0, Math.min(100, m.readinessScore));
+  const fundedPctVal = Number(m.fundedPct ?? m.readinessScore);
+  const gColor = fundedPctVal >= 95 ? C.green : fundedPctVal >= 70 ? C.gold : C.crimson;
+  const gPct = Math.max(0, Math.min(100, fundedPctVal));
   p1.arc(gx + 76, 134, 48, 180, 0, C.rule, 10);
   if (gPct > 0) p1.arc(gx + 76, 134, 48, 180, 180 - (gPct / 100) * 180, gColor, 10);
-  p1.text(`${m.readinessScore}%`, gx + 76, 109, { size: 24, font: 'T', color: C.ink, align: 'center' });
-  p1.text('FUNDED (AGE 95)', gx + 76, 141, { size: 6.5, font: 'HB', color: C.muted, align: 'center' });
-  const gTier = m.readinessScore >= 100 ? [C.greenBg, C.green, 'On track'] : m.readinessScore >= 70 ? [C.amberBg, C.goldDark, 'Nearly there'] : [C.crimsonBg, C.crimson, 'Funding gap'];
+  p1.text(`${fundedPctVal.toFixed(1)}%`, gx + 76, 109, { size: 22, font: 'T', color: C.ink, align: 'center' });
+  p1.text(`FUNDED (AGE ${report.inputs.planEndAge || 95})`, gx + 76, 141, { size: 6.4, font: 'HB', color: C.muted, align: 'center' });
+  const gTier = fundedPctVal >= 100 ? [C.greenBg, C.green, 'On track'] : fundedPctVal >= 70 ? [C.amberBg, C.goldDark, 'Nearly there'] : [C.crimsonBg, C.crimson, 'Funding gap'];
   const gw = approxWidth(gTier[2], 6.8, 'HB') + 14;
   p1.badge(gTier[2], gx + (152 - gw) / 2, 156, gTier[0], gTier[1]);
 
@@ -561,38 +583,40 @@ export function renderReportPdfBuffer({ profile = {}, events = [], report, narra
   const stripY = 204;
   p1.roundRect(M, stripY, CW, 46, 10, { fill: C.card, stroke: C.edge, lw: 0.7 });
   const pCols = [
-    ['AGE -> RETIRE', `${report.inputs.currentAge} -> ${report.inputs.retireAge} (${report.inputs.yearsToRetire}y)`],
-    ['INCOME', profile.income || `${fmtMoney(report.inputs.monthlyIncome, c)}/mo`],
-    ['SAVINGS', profile.savings || fmtMoney(report.inputs.currentSavings, c)],
-    ['EXPENSES', profile.expenses || `${fmtMoney(report.inputs.monthlyExpenses, c)}/mo`],
+    ['AGE -> R -> L', `${report.inputs.currentAge} -> ${report.inputs.retireAge} -> ${report.inputs.planEndAge || 95}`],
+    ['INCOME (TODAY)', `${fmtMoney(report.inputs.monthlyIncome, c)}/mo`],
+    ['LIQUID B0 (TODAY)', fmtMoney(report.inputs.liquidInvestments ?? report.inputs.currentSavings, c)],
+    ['EXP | INVEST S', `${fmtMoney(report.inputs.monthlyExpenses, c)} | ${fmtMoney(report.inputs.monthlyInvestment ?? report.inputs.currentMonthlySavings, c)}/mo`],
     ['STYLE | RISK', `${styleLabel} | ${riskLabel}`],
   ];
   const colW = CW / pCols.length;
   pCols.forEach(([lbl, val], i) => {
     const cx = M + i * colW + 10;
     if (i > 0) p1.line(M + i * colW, stripY + 9, M + i * colW, stripY + 37, C.rule, 0.6);
-    p1.text(lbl, cx, stripY + 10, { size: 6.1, font: 'HB', color: C.muted });
-    p1.paragraph(val, cx, stripY + 21, colW - 14, { size: 7.9, leading: 9.5, font: 'HB', color: C.ink, maxLines: 2 });
+    p1.text(lbl, cx, stripY + 10, { size: 5.9, font: 'HB', color: C.muted });
+    p1.paragraph(val, cx, stripY + 21, colW - 14, { size: 7.7, leading: 9.5, font: 'HB', color: C.ink, maxLines: 2 });
   });
 
   // 5 Key Output Metric Cards
   const kpiY = 260;
   const kpiGap = 8;
   const kpiW = (CW - kpiGap * 4) / 5;
+  const todayLbl = String(c).toUpperCase() === 'INR' ? "today's Rs" : `today's ${c}`;
+  const futureLbl = String(c).toUpperCase() === 'INR' ? 'future Rs' : `future ${c}`;
   const gapText = m.fundingGap > 0 ? `Gap: ${fmtMoney(m.fundingGap, c)}` : `Surplus: ${fmtMoney(Math.abs(m.fundingGap), c)}`;
   const kpis = [
-    ['PROJECTED / REQUIRED', `${fmtMoney(m.projectedCorpus, c)}`, `of ${fmtMoney(m.requiredCorpus, c)} (${gapText})`, m.fundingGap > 0],
-    ['SAVINGS NEEDED', `${fmtMoney(m.monthlySavingsNeeded, c)}/mo`, `Current: ${fmtMoney(m.monthlySavingsCurrent, c)}/mo`, m.monthlySavingsGap > 0],
-    ['READINESS SCORE', `${m.readinessScore}%`, 'Base case to age 95', false],
+    ['PROJECTED / REQUIRED', `${fmtMoney(m.projectedCorpus, c)}`, `of ${fmtMoney(m.requiredCorpus, c)} (${futureLbl}; ${gapText})`, m.fundingGap > 0],
+    ['EXTRA SAVING (BASE)', `${fmtMoney(m.extraMonthlySavingBase ?? Math.max(0, m.monthlySavingsGap), c)}/mo`, `Worst: ${fmtMoney(m.extraMonthlySavingWorst ?? 0, c)}/mo (${todayLbl})`, (m.extraMonthlySavingBase || 0) > 0],
+    ['FUNDED SCORE', `${fundedPctVal.toFixed(1)}%`, `Base to age ${report.inputs.planEndAge || 95}`, false],
     ['DEPLETION AGE', m.depletionAgeBase === null ? '100+' : `Age ${m.depletionAgeBase}`, `Best ${m.depletionAgeBest ?? '100+'} | Worst ${m.depletionAgeWorst ?? '100+'}`, false],
-    ['RETIREMENT INCOME', `${fmtMoney(m.inflationAdjustedMonthlyIncome, c)}/mo`, `~${fmtMoney(m.todayMonthlyIncome, c)}/mo today`, false],
+    ['RETIREMENT INCOME', `${fmtMoney(m.inflationAdjustedMonthlyIncome, c)}/mo`, `${futureLbl} (${fmtMoney(m.todayMonthlyIncome, c)} ${todayLbl})`, false],
   ];
   kpis.forEach(([lbl, val, sub, accent], i) => {
     const kx = M + i * (kpiW + kpiGap);
     p1.roundRect(kx, kpiY, kpiW, 74, 10, { fill: accent ? C.crimsonBg : C.card, stroke: accent ? C.ruby : C.edge, lw: accent ? 1.0 : 0.7 });
-    p1.text(lbl, kx + 9, kpiY + 10, { size: 5.9, font: 'HB', color: C.muted });
-    p1.text(val, kx + 9, kpiY + 26, { size: 13.5, font: 'T', color: C.ink });
-    p1.paragraph(sub, kx + 9, kpiY + 46, kpiW - 18, { size: 6.9, leading: 9.2, color: C.ink2, maxLines: 2 });
+    p1.text(lbl, kx + 9, kpiY + 10, { size: 5.7, font: 'HB', color: C.muted });
+    p1.text(val, kx + 9, kpiY + 26, { size: 12.8, font: 'T', color: C.ink });
+    p1.paragraph(sub, kx + 9, kpiY + 46, kpiW - 18, { size: 6.4, leading: 8.6, color: C.ink2, maxLines: 2 });
   });
 
   // 01 · Trajectory & Best/Base/Worst Scenarios Card
@@ -620,14 +644,22 @@ export function renderReportPdfBuffer({ profile = {}, events = [], report, narra
     const sx = M + 16 + i * (scW + scGap);
     p1.roundRect(sx, scTop, scW, 56, 8, { fill: fillC, stroke: strokeC, lw: 0.8 });
     p1.text(name, sx + 10, scTop + 9, { size: 6.8, font: 'HB', color: strokeC });
-    p1.text(`${sc.readinessScore}%`, sx + scW - 10, scTop + 9, { size: 7.2, font: 'HB', color: strokeC, align: 'right' });
-    p1.text(fmtMoney(sc.projectedCorpus, c), sx + 10, scTop + 21, { size: 15, font: 'T', color: C.ink });
+    p1.text(`${Number(sc.fundedPct ?? sc.readinessScore).toFixed(1)}%`, sx + scW - 10, scTop + 9, { size: 7.2, font: 'HB', color: strokeC, align: 'right' });
+    p1.text(`${fmtMoney(sc.projectedCorpus, c)} / ${fmtMoney(sc.requiredCorpus, c)}`, sx + 10, scTop + 21, { size: 11.2, font: 'T', color: C.ink });
     const dep = sc.depletionAge === null ? 'Lasts past 100' : `Depletes age ${sc.depletionAge}`;
-    p1.text(`${asm.preReturnPct}%/${asm.postReturnPct}% ret | ${asm.inflationPct}% infl | ${dep}`, sx + 10, scTop + 41, { size: 6.2, color: C.muted });
+    p1.text(`${asm.preReturnPct}%/${asm.postReturnPct}% ret | ${asm.inflationPct}% infl | ${dep}`, sx + 10, scTop + 41, { size: 6.0, color: C.muted });
   });
 
-  // Corpus Chart
-  drawCorpusChart(p1, M + 12, sCardY + 130, CW - 24, 240, report);
+  // Worst-case affordability strip + Corpus Chart
+  const wa = report.scenarios.worst?.affordability;
+  if (wa) {
+    const affTxt = wa.affordable
+      ? `Affordability check: Worst-case extra saving (${fmtMoney(wa.extraMonthlySaving, c)}/mo, ${todayLbl}) fits your ${fmtMoney(wa.surplus, c)}/mo surplus.`
+      : `Affordability check (Worst): extra saving ${fmtMoney(wa.extraMonthlySaving, c)}/mo exceeds ${fmtMoney(wa.surplus, c)}/mo surplus - saving alone cannot fix this plan.${wa.laterRetirementAge ? ` Retire at age ${wa.laterRetirementAge}` : ''}${wa.lowerMonthlySpend !== null ? ` or lower monthly spend to ${fmtMoney(wa.lowerMonthlySpend, c)}/mo (${todayLbl})` : ''}.`;
+    p1.roundRect(M + 16, sCardY + 120, CW - 32, 24, 5, { fill: wa.affordable ? C.greenBg : C.crimsonBg });
+    p1.paragraph(affTxt, M + 22, sCardY + 124, CW - 44, { size: 6.2, leading: 8.2, font: 'HB', color: wa.affordable ? C.green : C.crimson, maxLines: 2 });
+  }
+  drawCorpusChart(p1, M + 12, sCardY + 148, CW - 24, 222, report);
 
   // Commentary
   p1.line(M + 16, sCardY + 378, PAGE_W - M - 16, sCardY + 378, C.rule, 0.7);
@@ -639,37 +671,48 @@ export function renderReportPdfBuffer({ profile = {}, events = [], report, narra
   const p2 = new PageCanvas();
   drawMiniHeader(p2, report.inputs.place, c, dateStr);
 
-  // Approved Life Timeline Bubble Strip + Table
-  const tlY = 58;
-  const evList = Array.isArray(events) ? events : [];
-  const tableRows = Math.min(8, evList.length);
-  const tlH = 224 + Math.max(0, tableRows) * 18;
+  // Approved Life Goals Bubble Strip + Funding Table (retirement excluded as output date)
+  const tlY = 54;
+  const goalList = Array.isArray(report.goalPlans) ? report.goalPlans : [];
+  const evForBubbles = goalList.map((g) => ({
+    event: g.event,
+    event_type: g.event_type,
+    year: g.year,
+    expense_amount: g.costToday,
+    estimated_expense: `${fmtMoney(g.costToday, c)}`,
+    origin: g.origin || 'mentioned',
+  }));
+  const tableRows = Math.min(10, goalList.length);
+  const rowStep = tableRows > 6 ? 15 : 17.5;
+  const bubbleH = 136;
+  const tlH = 208 + Math.max(0, tableRows) * rowStep;
   p2.roundRect(M, tlY, CW, tlH, 12, { fill: C.card, stroke: C.edge, lw: 0.8 });
-  p2.text('APPROVED LIFE TIMELINE', M + 16, tlY + 15, { size: 7.2, font: 'HB', color: C.crimson });
-  p2.text('Mapped milestone bubbles & estimated costs', M + 16, tlY + 27, { size: 15.5, font: 'T', color: C.ink });
-  drawBubbleStrip(p2, M + 12, tlY + 50, CW - 24, 146, evList, c);
+  p2.text('APPROVED GOALS & FUNDING SCHEDULE', M + 16, tlY + 14, { size: 7.2, font: 'HB', color: C.crimson });
+  p2.text("Goals (today's vs future cost & monthly saving)", M + 16, tlY + 25, { size: 15, font: 'T', color: C.ink });
+  p2.text('Retirement date is an output, not a goal', PAGE_W - M - 16, tlY + 29, { size: 6.6, color: C.muted, align: 'right' });
+  drawBubbleStrip(p2, M + 10, tlY + 46, CW - 20, bubbleH, evForBubbles, c);
 
   if (tableRows > 0) {
-    const ty = tlY + 202;
+    const ty = tlY + 188;
     const cols = [
-      ['YEAR', M + 18, 42],
-      ['AGE', M + 66, 36],
-      ['MILESTONE', M + 106, 200],
-      ['TYPE', M + 312, 74],
-      ['COST', M + 390, 74],
-      ['SOURCE', M + 466, 46],
+      ['YEAR', M + 18],
+      ['GOAL', M + 58],
+      ['TODAY', M + 220],
+      ['INFL', M + 292],
+      ['FUTURE COST', M + 338],
+      ['MONTHLY SAVING', M + 426],
     ];
-    cols.forEach(([hText, cx]) => p2.text(hText, cx, ty, { size: 6.4, font: 'HB', color: C.muted }));
-    p2.line(M + 16, ty + 11, PAGE_W - M - 16, ty + 11, C.ink, 0.8);
-    evList.slice(0, 8).forEach((ev, idx) => {
-      const ry = ty + 16 + idx * 18;
-      if (idx > 0) p2.line(M + 16, ry - 4, PAGE_W - M - 16, ry - 4, C.rule, 0.5);
-      p2.text(ev.year ?? '-', cols[0][1], ry, { size: 8, color: C.ink2 });
-      p2.text(ev.age ?? '-', cols[1][1], ry, { size: 8, color: C.ink2 });
-      p2.text(sanitizeText(ev.event || 'Milestone').slice(0, 34), cols[2][1], ry, { size: 8, font: 'HB', color: C.ink });
-      p2.text((ev.event_type || 'other').replace(/^\w/, (ch) => ch.toUpperCase()), cols[3][1], ry, { size: 7.8, color: C.ink2 });
-      p2.text(ev.estimated_expense || (Number.isFinite(ev.expense_amount) ? fmtMoney(ev.expense_amount, c) : '-'), cols[4][1], ry, { size: 8, color: C.ink });
-      p2.text(ev.expense_basis === 'stated' ? 'Stated' : ev.expense_basis === 'estimated' ? 'Est.' : 'Unset', cols[5][1], ry, { size: 7.3, color: C.muted });
+    cols.forEach(([hText, cx]) => p2.text(hText, cx, ty, { size: 6.2, font: 'HB', color: C.muted }));
+    p2.line(M + 16, ty + 10, PAGE_W - M - 16, ty + 10, C.ink, 0.8);
+    goalList.slice(0, 10).forEach((g, idx) => {
+      const ry = ty + 15 + idx * rowStep;
+      if (idx > 0) p2.line(M + 16, ry - 3.5, PAGE_W - M - 16, ry - 3.5, C.rule, 0.45);
+      p2.text(g.year ?? '-', cols[0][1], ry, { size: 7.5, color: C.ink2 });
+      p2.text(sanitizeText(g.event || 'Goal').slice(0, 28), cols[1][1], ry, { size: 7.5, font: 'HB', color: C.ink });
+      p2.text(fmtMoney(g.costToday, c), cols[2][1], ry, { size: 7.3, color: C.ink2 });
+      p2.text(`${g.inflationPct}%`, cols[3][1], ry, { size: 7.3, color: C.ink2 });
+      p2.text(fmtMoney(g.futureCost, c), cols[4][1], ry, { size: 7.4, color: C.ink });
+      p2.text(`${fmtMoney(g.monthlySavingNeeded, c)}/mo`, cols[5][1], ry, { size: 7.4, font: 'HB', color: C.crimson });
     });
   }
 
@@ -681,7 +724,7 @@ export function renderReportPdfBuffer({ profile = {}, events = [], report, narra
   // Monte Carlo card
   p2.roundRect(M, midY, halfW, midH, 12, { fill: C.card, stroke: C.edge, lw: 0.8 });
   p2.text('02 | UNCERTAINTY STRESS TEST', M + 14, midY + 14, { size: 6.8, font: 'HB', color: C.crimson });
-  p2.text(`Monte Carlo (${report.monteCarlo.trials} trials)`, M + 14, midY + 25, { size: 13.5, font: 'T', color: C.ink });
+  p2.text(`Monte Carlo (${Number(report.monteCarlo.trials).toLocaleString()} trials)`, M + 14, midY + 25, { size: 13.5, font: 'T', color: C.ink });
 
   const mc = report.monteCarlo;
   const ringCol = mc.probability95 >= 80 ? C.green : mc.probability95 >= 55 ? C.gold : C.crimson;
@@ -735,8 +778,8 @@ export function renderReportPdfBuffer({ profile = {}, events = [], report, narra
   const callY = midY + 196;
   p2.roundRect(lx2 + 14, callY, trackW, 46, 8, { fill: C.goldSoft, stroke: C.gold, lw: 0.7 });
   const callTxt = report.longevity.baseSurvivesTo100
-    ? `Your base case remains funded past age 100 (${mc.probability100}% of Monte Carlo paths also last to 100).`
-    : `Stretching from age 95 to 100 takes +${fmtMoney(report.longevity.extraMonthlyFor100, c)}/month (+${fmtMoney(m.requiredCorpus100 - m.requiredCorpus, c)} target corpus).`;
+    ? `Base case stays funded past age 100 (${mc.probability100}% chance your money lasts to age 100).`
+    : `Base case depletes at age ${m.depletionAgeBase}. Stretching to age 100 adds ${fmtMoney(m.requiredCorpus100 - m.requiredCorpus, c)} (${futureLbl}) to target corpus.`;
   p2.paragraph(callTxt, lx2 + 22, callY + 10, trackW - 16, { size: 7.7, leading: 10.6, color: C.ink, maxLines: 3 });
 
   p2.line(lx2 + 14, midY + midH - 66, lx2 + halfW - 14, midY + midH - 66, C.rule, 0.6);
@@ -837,21 +880,22 @@ export function renderReportPdfBuffer({ profile = {}, events = [], report, narra
 
   // Assumptions & Disclaimer
   const asY = apY + apH + 14;
-  p3.roundRect(M, asY, CW, 30, 8, { fill: C.paper2, stroke: C.rule, lw: 0.6 });
   const a = report.assumptions;
+  const asH = 42;
+  p3.roundRect(M, asY, CW, asH, 8, { fill: C.paper2, stroke: C.rule, lw: 0.6 });
   p3.paragraph(
-    `Assumptions: ${c} | Base return ${a.base.preReturnPct}% pre / ${a.base.postReturnPct}% post | Inflation ${a.base.inflationPct}% (${a.best.inflationPct}%-${a.worst.inflationPct}%) | Vol sd ${a.preVolPct}%/${a.postVolPct}% | Style ${a.styleMultiplier}x | Milestone costs indexed to inflation`,
+    `Assumptions: ${c} | Plan end L=${a.planEndAge || 95} | Base ${a.base.preReturnPct}% pre / ${a.base.postReturnPct}% post / ${a.base.inflationPct}% infl | Worst ${a.worst.preReturnPct}% pre / ${a.worst.postReturnPct}% post / ${a.worst.inflationPct}% infl | Vol sd ${a.preVolPct}%/${a.postVolPct}% | Lifestyle k=${a.styleMultiplier}x (double ${a.doubleDownMultiplier}x / scale ${a.scaleBackMultiplier}x) | Withdrawal tax ${a.withdrawalTaxPct ?? 0}% | Monte Carlo ${(a.monteCarloTrials || 10000).toLocaleString()} trials, seed ${a.monteCarloSeed || 20260401}`,
     M + 10,
     asY + 7,
     CW - 20,
-    { size: 6.8, leading: 9.2, color: C.ink2, maxLines: 2 },
+    { size: 6.4, leading: 8.8, color: C.ink2, maxLines: 4 },
   );
   p3.paragraph(
-    'Educational planning estimate based on the profile and milestone timeline you approved. Actual outcomes vary with returns, taxes, inflation, and life events; this document is not personalized financial, investment, tax, or insurance advice.',
+    'Educational planning estimate based on the confirmed values and goal timeline you approved. Actual outcomes vary with returns, taxes, inflation, and life events; this document is not personal financial, investment, tax, or insurance advice.',
     M,
-    asY + 38,
+    asY + asH + 8,
     CW,
-    { size: 6.7, leading: 9.2, color: C.muted, maxLines: 2 },
+    { size: 6.6, leading: 9.0, color: C.muted, maxLines: 2 },
   );
 
   drawFooter(p3, 3, 3);
