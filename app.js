@@ -8,14 +8,31 @@ const voiceOverlay = document.querySelector('#voice-overlay');
 const voiceOverlayStatus = document.querySelector('#voice-overlay-status');
 const voiceOverlayCopy = document.querySelector('#voice-overlay-copy');
 const voiceOverlayTranscript = document.querySelector('#voice-overlay-transcript');
+const voiceTranscriptWrap = document.querySelector('#voice-transcript-wrap');
 const voiceOverlayStop = document.querySelector('#voice-overlay-stop');
+const voiceOverlayPause = document.querySelector('#voice-overlay-pause');
+const voiceOverlayCancel = document.querySelector('#voice-overlay-cancel');
+const voiceOverlayRetry = document.querySelector('#voice-overlay-retry');
+const voiceOverlayContinue = document.querySelector('#voice-overlay-continue');
 const voEqualizer = document.querySelector('#vo-equalizer');
 const voTimer = document.querySelector('#vo-timer');
 const voSteps = document.querySelector('#vo-steps');
 const voStepItems = Array.from(document.querySelectorAll('#vo-steps .vo-step'));
 const lifeMap = document.querySelector('#life-map');
+const heroSection = document.querySelector('.hero');
+const storySection = document.querySelector('.story-section');
+const storySectionIntro = document.querySelector('.story-section__intro');
+const storyWorkspace = document.querySelector('.story-workspace');
 const lifeMapSummary = document.querySelector('#life-map-summary');
+const lifeMapHeading = document.querySelector('.life-map__heading');
+const lifeMapTitle = document.querySelector('#life-map-title');
 const profileSnapshot = document.querySelector('#profile-snapshot');
+const profileDrawer = document.querySelector('#profile-drawer');
+const confirmationPanel = document.querySelector('#confirmation-panel');
+const confirmationTitle = document.querySelector('#confirm-panel-title');
+const approveBar = document.querySelector('#approve-bar');
+const lifeMapActions = document.querySelector('.life-map__actions');
+const transcriptDetails = document.querySelector('.life-map__transcript');
 const viewBubblesBtn = document.querySelector('#view-bubbles-btn');
 const viewListBtn = document.querySelector('#view-list-btn');
 const bubbleStage = document.querySelector('#bubble-stage');
@@ -65,14 +82,18 @@ const asmBaseF = document.querySelector('#asm-base-f');
 const asmWorstR = document.querySelector('#asm-worst-r');
 const asmWorstRp = document.querySelector('#asm-worst-rp');
 const asmWorstF = document.querySelector('#asm-worst-f');
-const asmKDouble = document.querySelector('#asm-k-double');
-const asmKScale = document.querySelector('#asm-k-scale');
 const asmTax = document.querySelector('#asm-tax');
 
 const approveGenerateBtn = document.querySelector('#approve-generate-btn');
 const approveHint = document.querySelector('#approve-hint');
 const reportStatus = document.querySelector('#report-status');
 const retirementReport = document.querySelector('#retirement-report');
+const flowBackButton = document.querySelector('#flow-back');
+const draftStatus = document.querySelector('#draft-status');
+const clearDraftButton = document.querySelector('#clear-draft');
+const undoClearDraftButton = document.querySelector('#undo-clear-draft');
+const detailsContinueButton = document.querySelector('#details-continue');
+const stepIndicators = Array.from(document.querySelectorAll('[data-flow-indicator]'));
 const reportEditTimelineBtn = document.querySelector('#report-edit-timeline-btn');
 const reportUpdateProtectionBtn = document.querySelector('#report-update-protection-btn');
 const reportDownloadPdfBtn = document.querySelector('#report-download-pdf-btn');
@@ -106,6 +127,53 @@ let visualizerRaf;
 let elapsedTimer;
 let elapsedSeconds = 0;
 let simPhase = 0;
+let pendingVoiceAudio = null;
+let pendingVoiceExtension = 'webm';
+let pendingTranscript = '';
+let voiceRetryMode = 'record';
+let currentFlowStep = 'tell';
+let draftSaveTimer;
+let draftRestoreMode = false;
+let undoDraftSnapshot = null;
+
+const FLOW_STEPS = ['tell', 'check', 'map', 'plan'];
+const FLOW_HASHES = {
+  tell: '#tell-us',
+  check: '#check-details',
+  map: '#your-life-map',
+  plan: '#your-plan',
+};
+
+const checkFlowPanel = document.createElement('section');
+checkFlowPanel.className = 'flow-panel flow-panel--check';
+checkFlowPanel.id = 'flow-step-check';
+checkFlowPanel.setAttribute('aria-labelledby', 'flow-check-title');
+checkFlowPanel.hidden = true;
+const flowCheckTitle = document.createElement('h2');
+flowCheckTitle.className = 'flow-panel__title';
+flowCheckTitle.id = 'flow-check-title';
+flowCheckTitle.textContent = 'Check your details';
+checkFlowPanel.append(flowCheckTitle);
+
+const timelineFlowPanel = document.createElement('section');
+timelineFlowPanel.className = 'flow-panel flow-panel--timeline';
+timelineFlowPanel.id = 'flow-step-map';
+timelineFlowPanel.hidden = true;
+
+function prepareFlowPanels() {
+  if (!lifeMap || !bubbleStage || !confirmationPanel) return;
+  lifeMap.insertBefore(checkFlowPanel, lifeMapHeading);
+  checkFlowPanel.append(profileSnapshot, confirmationPanel);
+  if (profileDrawer) {
+    const assumptionsDrawer = document.querySelector('#assumptions-drawer');
+    confirmationPanel.insertBefore(profileDrawer, assumptionsDrawer);
+  }
+  lifeMap.append(timelineFlowPanel);
+  timelineFlowPanel.append(lifeMapHeading, bubbleStage, timeline, transcriptDetails, approveBar, reportStatus, lifeMapActions);
+  if (confirmationTitle) confirmationTitle.textContent = 'Your details at a glance';
+}
+
+prepareFlowPanels();
 
 const EQ_BARS = 9;
 const eqBars = [];
@@ -252,8 +320,12 @@ const openVoiceOverlay = () => {
   if (!voiceOverlay.open) {
     voiceOverlay.classList.remove('is-active');
     if (voTimer) voTimer.textContent = '00:00';
-    voiceOverlayTranscript.textContent = '';
-    voiceOverlayTranscript.hidden = true;
+    voiceOverlayTranscript.value = '';
+    voiceTranscriptWrap.hidden = true;
+    voiceOverlayRetry.hidden = true;
+    voiceOverlayContinue.hidden = true;
+    voiceOverlayPause.hidden = true;
+    voiceOverlayStop.hidden = true;
     voiceOverlay.showModal();
     requestAnimationFrame(() => voiceOverlay.classList.add('is-active'));
   } else {
@@ -268,6 +340,14 @@ const setOverlay = (state, title, detail, action = 'Close') => {
   voiceOverlayCopy.textContent = detail;
   voiceOverlayStop.disabled = false;
   voiceOverlayStop.textContent = action;
+  const recording = state === 'recording' || state === 'paused';
+  voiceOverlayPause.hidden = !recording;
+  voiceOverlayPause.textContent = state === 'paused' ? 'Resume' : 'Pause';
+  voiceOverlayStop.hidden = !['recording', 'paused', 'stopping'].includes(state);
+  voiceOverlayCancel.hidden = state === 'complete';
+  voiceOverlayCancel.textContent = state === 'error' ? 'Close' : 'Cancel';
+  voiceOverlayRetry.hidden = state !== 'error';
+  voiceOverlayContinue.hidden = state !== 'review';
   if (state === 'error') {
     stopElapsedTimer();
     stopVisualizer();
@@ -328,12 +408,320 @@ const EVENT_ICON_PATHS = {
 let selectedStyle = null;
 let selectedRisk = null;
 
+function organizeProfileFields() {
+  const grid = profileDrawer?.querySelector('.profile-drawer__grid');
+  if (!grid) return;
+  const groupSpecs = [
+    { title: 'About you', ids: ['profile-age', 'profile-retire-age', 'profile-plan-end-age', 'profile-place', 'profile-currency'] },
+    { title: 'Money', ids: ['profile-income', 'profile-expenses', 'profile-investment', 'profile-step-up', 'profile-savings', 'profile-saving-types'] },
+    { title: 'Goals', ids: ['add-loan-btn', 'add-lockin-btn', 'add-other-income-btn', 'add-dependent-btn'] },
+    { title: 'Protection', ids: ['profile-emergency', 'profile-health-cover', 'profile-life-cover'] },
+  ];
+  const groups = groupSpecs.map((spec) => {
+    const group = document.createElement('section');
+    group.className = 'profile-group';
+    const heading = document.createElement('h4');
+    heading.textContent = spec.title;
+    group.append(heading);
+    return { ...spec, group };
+  });
+  const moved = new Set();
+  groups.forEach(({ ids, group }) => {
+    ids.forEach((id) => {
+      const control = grid.querySelector(`#${id}`);
+      const item = control?.closest('.profile-field, .profile-choice, .sublist-section');
+      if (item && !moved.has(item)) {
+        group.append(item);
+        moved.add(item);
+      }
+    });
+  });
+  const goals = groups.find((entry) => entry.title === 'Goals');
+  grid.querySelectorAll('.profile-choice, .sublist-section').forEach((item) => {
+    if (moved.has(item)) return;
+    goals.group.append(item);
+    moved.add(item);
+  });
+  grid.replaceChildren(...groups.map(({ group }) => group));
+}
+
+organizeProfileFields();
+
+function setFlowStep(step, { push = true, scroll = true } = {}) {
+  const nextStep = FLOW_STEPS.includes(step) ? step : 'tell';
+  currentFlowStep = nextStep;
+  const isTell = nextStep === 'tell';
+  const isCheck = nextStep === 'check';
+  const isMap = nextStep === 'map';
+  const isPlan = nextStep === 'plan';
+
+  if (heroSection) heroSection.hidden = !isTell;
+  if (storySectionIntro) storySectionIntro.hidden = !isTell;
+  if (storyWorkspace) storyWorkspace.hidden = !isTell;
+  if (lifeMap) lifeMap.hidden = !(isCheck || isMap);
+  checkFlowPanel.hidden = !isCheck;
+  timelineFlowPanel.hidden = !isMap;
+  if (retirementReport) retirementReport.hidden = !isPlan;
+  if (flowBackButton) flowBackButton.hidden = isTell;
+  if (lifeMapTitle) lifeMapTitle.textContent = isMap ? 'Your life, in view.' : 'Check your details';
+  stepIndicators.forEach((indicator) => {
+    const index = FLOW_STEPS.indexOf(indicator.dataset.flowIndicator);
+    const activeIndex = FLOW_STEPS.indexOf(nextStep);
+    if (index === activeIndex) indicator.setAttribute('aria-current', 'step');
+    else indicator.removeAttribute('aria-current');
+    indicator.dataset.progress = index < activeIndex ? 'done' : index === activeIndex ? 'current' : 'next';
+  });
+  document.body.dataset.flowStep = nextStep;
+
+  const hash = FLOW_HASHES[nextStep];
+  if (window.location.hash !== hash) {
+    if (push) history.pushState({ finGetStep: nextStep }, '', hash);
+    else history.replaceState({ finGetStep: nextStep }, '', hash);
+  }
+  if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  scheduleDraftSave();
+}
+
+function stepFromHash() {
+  return FLOW_STEPS.find((step) => FLOW_HASHES[step] === window.location.hash) || null;
+}
+
+flowBackButton?.addEventListener('click', () => {
+  const index = FLOW_STEPS.indexOf(currentFlowStep);
+  if (index > 0) setFlowStep(FLOW_STEPS[index - 1]);
+});
+
+window.addEventListener('popstate', () => {
+  const step = stepFromHash();
+  if (step) setFlowStep(step, { push: false, scroll: true });
+});
+window.addEventListener('hashchange', () => {
+  const step = stepFromHash();
+  if (step && step !== currentFlowStep) setFlowStep(step, { push: false, scroll: true });
+});
+
+detailsContinueButton?.addEventListener('click', () => {
+  const profile = getMergedProfile();
+  const missing = window.FinGetReport?.findMissingFields(profile) || [];
+  if (missing.length) {
+    if (confirmationFollowups) confirmationFollowups.hidden = false;
+    if (profileDrawer) profileDrawer.open = true;
+    const firstFieldIds = {
+      current_age: 'profile-age',
+      target_retirement_age: 'profile-retire-age',
+      monthly_income: 'profile-income',
+      monthly_expenses: 'profile-expenses',
+      monthly_investment: 'profile-investment',
+      liquid_investments: 'profile-savings',
+      place: 'profile-place',
+      currency: 'profile-currency',
+    };
+    const focusTarget = firstFieldIds[missing[0]]
+      ? document.querySelector(`#${firstFieldIds[missing[0]]}`)
+      : missing[0] === 'retirement_style'
+        ? styleButtons[0]
+        : riskButtons[0];
+    focusTarget?.focus();
+    return;
+  }
+  setFlowStep('map');
+});
+
+const DRAFT_KEY = 'finget-retirement-draft-v1';
+const PROFILE_FIELD_IDS = [
+  'profile-age', 'profile-retire-age', 'profile-plan-end-age', 'profile-income', 'profile-expenses',
+  'profile-investment', 'profile-step-up', 'profile-savings', 'profile-saving-types', 'profile-place',
+  'profile-currency', 'profile-emergency', 'profile-health-cover', 'profile-life-cover',
+];
+
+function captureDraft() {
+  const values = {};
+  PROFILE_FIELD_IDS.forEach((id) => {
+    const field = document.querySelector(`#${id}`);
+    if (field) values[id] = field.value;
+  });
+  return {
+    story: story?.value || '',
+    values,
+    currentProfile,
+    currentEvents,
+    currentSummary,
+    currentView,
+    selectedStyle,
+    selectedRisk,
+    loansState,
+    lockInState,
+    otherIncomeState,
+    dependentsState,
+    lastReportPayload,
+    flowStep: currentFlowStep,
+  };
+}
+
+function saveLocalDraft() {
+  if (draftRestoreMode) return;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(captureDraft()));
+    if (draftStatus) draftStatus.textContent = 'Draft saved on this device.';
+  } catch {
+    if (draftStatus) draftStatus.textContent = 'This browser could not save your draft on this device.';
+  }
+}
+
+function scheduleDraftSave() {
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(saveLocalDraft, 180);
+}
+
+function restoreDraft(draft) {
+  if (!draft || typeof draft !== 'object') return;
+  draftRestoreMode = true;
+  if (story) story.value = String(draft.story || '');
+  Object.entries(draft.values || {}).forEach(([id, value]) => {
+    const field = document.querySelector(`#${id}`);
+    if (field && typeof value === 'string') field.value = value;
+  });
+  currentProfile = draft.currentProfile && typeof draft.currentProfile === 'object' ? draft.currentProfile : {};
+  currentEvents = Array.isArray(draft.currentEvents) ? draft.currentEvents.map((event, index) => ({
+    ...event,
+    _id: event._id || `ev-${index + 1}`,
+    _order: Number.isFinite(event._order) ? event._order : index + 1,
+  })) : [];
+  nextEventId = currentEvents.length + 1;
+  currentSummary = String(draft.currentSummary || '');
+  currentView = draft.currentView === 'list' ? 'list' : 'bubbles';
+  selectedStyle = ['scale_back', 'double_down'].includes(draft.selectedStyle) ? draft.selectedStyle : null;
+  selectedRisk = ['low', 'medium', 'high'].includes(draft.selectedRisk) ? draft.selectedRisk : null;
+  loansState = Array.isArray(draft.loansState) ? draft.loansState : [];
+  lockInState = Array.isArray(draft.lockInState) ? draft.lockInState : [];
+  otherIncomeState = Array.isArray(draft.otherIncomeState) ? draft.otherIncomeState : [];
+  dependentsState = Array.isArray(draft.dependentsState) ? draft.dependentsState : [];
+  lastReportPayload = draft.lastReportPayload || null;
+  syncToggleButtons(styleButtons, selectedStyle, 'style');
+  syncToggleButtons(riskButtons, selectedRisk, 'risk');
+  renderDynamicLists();
+  updateCount();
+  renderAllTimelineViews();
+  if (currentEvents.length || lastReportPayload) lifeMap.hidden = false;
+  if (lastReportPayload) window.FinGetReport?.renderFullReport(lastReportPayload);
+  updateStoryChips(currentProfile);
+  const restoredStep = FLOW_STEPS.includes(draft.flowStep) && (draft.flowStep !== 'plan' || lastReportPayload)
+    ? draft.flowStep
+    : currentEvents.length ? 'check' : 'tell';
+  draftRestoreMode = false;
+  setFlowStep(restoredStep, { push: false, scroll: false });
+  if (draftStatus) draftStatus.textContent = 'Your draft was restored from this device.';
+}
+
+function clearLocalDraft() {
+  undoDraftSnapshot = localStorage.getItem(DRAFT_KEY) || JSON.stringify(captureDraft());
+  localStorage.removeItem(DRAFT_KEY);
+  draftRestoreMode = true;
+  if (story) story.value = '';
+  PROFILE_FIELD_IDS.forEach((id) => {
+    const field = document.querySelector(`#${id}`);
+    if (field) field.value = id === 'profile-plan-end-age' ? '95' : id === 'profile-currency' ? 'INR' : '';
+  });
+  currentProfile = {};
+  currentEvents = [];
+  currentSummary = '';
+  currentView = 'bubbles';
+  selectedStyle = null;
+  selectedRisk = null;
+  loansState = [];
+  lockInState = [];
+  otherIncomeState = [];
+  dependentsState = [];
+  lastReportPayload = null;
+  syncToggleButtons(styleButtons, selectedStyle, 'style');
+  syncToggleButtons(riskButtons, selectedRisk, 'risk');
+  renderDynamicLists();
+  renderAllTimelineViews();
+  updateCount();
+  setFlowStep('tell');
+  clearTimeout(draftSaveTimer);
+  localStorage.removeItem(DRAFT_KEY);
+  if (draftStatus) draftStatus.textContent = 'Your draft has been cleared from this device.';
+  if (undoClearDraftButton) undoClearDraftButton.hidden = false;
+  if (clearDraftButton) clearDraftButton.hidden = true;
+  draftRestoreMode = false;
+}
+
+clearDraftButton?.addEventListener('click', clearLocalDraft);
+undoClearDraftButton?.addEventListener('click', () => {
+  if (!undoDraftSnapshot) return;
+  restoreDraft(JSON.parse(undoDraftSnapshot));
+  undoDraftSnapshot = null;
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(captureDraft()));
+  undoClearDraftButton.hidden = true;
+  clearDraftButton.hidden = false;
+});
+
+document.addEventListener('input', scheduleDraftSave);
+document.addEventListener('change', scheduleDraftSave);
+document.addEventListener('click', (event) => {
+  if (event.target.closest('#clear-draft, #undo-clear-draft')) return;
+  scheduleDraftSave();
+});
+
 const syncToggleButtons = (buttons, value, attr) => {
   buttons.forEach((btn) => {
     const active = btn.dataset[attr] === value;
     btn.setAttribute('aria-pressed', String(active));
   });
 };
+
+const STORY_CHIP_PROMPTS = {
+  current_age: 'I’m __ years old',
+  target_retirement_age: 'I hope to retire at __',
+  monthly_income: 'I take home about __ each month',
+  monthly_expenses: 'I spend about __ each month',
+  liquid_investments: 'I have about __ in savings I can withdraw',
+  monthly_investment: 'I invest about __ each month',
+  place: 'I hope to retire in __',
+};
+
+function updateStoryChips(profile = {}) {
+  const values = {
+    current_age: profile.current_age,
+    target_retirement_age: profile.target_retirement_age,
+    monthly_income: profile.monthly_income ?? profile.income,
+    monthly_expenses: profile.monthly_expenses ?? profile.expenses,
+    liquid_investments: profile.liquid_investments ?? profile.savings,
+    monthly_investment: profile.monthly_investment,
+    place: profile.place,
+  };
+  document.querySelectorAll('[data-story-chip]').forEach((chip) => {
+    const complete = values[chip.dataset.storyChip] !== null
+      && values[chip.dataset.storyChip] !== undefined
+      && String(values[chip.dataset.storyChip]).trim() !== '';
+    chip.dataset.complete = String(complete);
+    chip.setAttribute('aria-pressed', String(complete));
+  });
+}
+
+document.querySelectorAll('[data-story-chip]').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    const prompt = STORY_CHIP_PROMPTS[chip.dataset.storyChip];
+    if (!prompt) return;
+    const separator = story.value.trim() ? '\n' : '';
+    story.value = `${story.value.trim()}${separator}${prompt} `;
+    story.focus();
+    story.setSelectionRange(story.value.length, story.value.length);
+    updateCount();
+    scheduleDraftSave();
+  });
+});
+
+document.querySelector('#choose-speak')?.addEventListener('click', () => micButton?.click());
+document.querySelector('#choose-type')?.addEventListener('click', () => story?.focus());
+document.querySelector('#try-example')?.addEventListener('click', () => {
+  story.value = 'I’m 42 and hope to retire at 60 in Pune. I take home ₹3 lakh a month, spend about ₹1 lakh, and invest ₹50,000 each month. I have ₹50 lakh in savings and prefer a balanced approach. I’d like to scale back a little and make time for travel and family.';
+  story.focus();
+  updateCount();
+  updateStoryChips({});
+  scheduleDraftSave();
+});
 
 styleButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -359,6 +747,7 @@ riskButtons.forEach((btn) => {
   profileHealthCoverInput, profileLifeCoverInput,
 ].forEach((input) => {
   input?.addEventListener('input', () => renderConfirmationPanel());
+  input?.addEventListener('change', () => renderConfirmationPanel());
 });
 
 function renderDynamicLists() {
@@ -395,7 +784,7 @@ function renderDynamicLists() {
       row.className = 'sublist-row';
       row.append(
         mkInput('text', 'Loan name', loan.name, (v) => { loan.name = v; }),
-        mkInput('text', 'Monthly EMI', loan.monthly_emi, (v) => { loan.monthly_emi = v; }),
+        mkInput('text', 'Monthly loan payment', loan.monthly_emi, (v) => { loan.monthly_emi = v; }),
         mkInput('number', 'End year', loan.end_year, (v) => { loan.end_year = v ? Math.round(Number(v)) : null; }),
         mkInput('text', 'Outstanding (opt)', loan.outstanding_principal, (v) => { loan.outstanding_principal = v; }),
         mkRemove(() => { loansState.splice(idx, 1); }),
@@ -502,8 +891,8 @@ function readAssumptions() {
       postReturnPct: num(asmWorstRp, 6.6),
       inflationPct: num(asmWorstF, 7.5),
     },
-    doubleDownMultiplier: num(asmKDouble, 1.25),
-    scaleBackMultiplier: num(asmKScale, 0.8),
+    doubleDownMultiplier: 1.25,
+    scaleBackMultiplier: 0.8,
     withdrawalTaxPct: num(asmTax, 0),
   };
 }
@@ -566,7 +955,7 @@ function applyProfileToInputs(profile) {
   setIfEmpty(profileSavingsInput, profile.liquid_investments ?? profile.savings);
   setIfEmpty(profileSavingTypesInput, profile.saving_types);
   setIfEmpty(profilePlaceInput, profile.place);
-  setIfEmpty(profileCurrencyInput, profile.currency);
+  if (profileCurrencyInput && profile.currency) profileCurrencyInput.value = String(profile.currency).toUpperCase();
   setIfEmpty(profileEmergencyInput, profile.emergency_cash ?? profile.emergency_fund);
   setIfEmpty(profileHealthCoverInput, profile.health_cover);
   setIfEmpty(profileLifeCoverInput, profile.life_cover);
@@ -610,6 +999,7 @@ function renderConfirmationPanel(extraFollowUps = null) {
     ['Loans / Lock-in / Other / Deps', `${loansState.length} / ${lockInState.length} / ${otherIncomeState.length} / ${dependentsState.length}`, false],
   ];
 
+  fields.sort((a, b) => Number(Boolean(b[2])) - Number(Boolean(a[2])));
   confirmationGrid.replaceChildren();
   fields.forEach(([label, val, missing]) => {
     const div = document.createElement('div');
@@ -633,7 +1023,7 @@ function renderConfirmationPanel(extraFollowUps = null) {
       confirmationFollowups.hidden = false;
       confirmationFollowups.replaceChildren();
       const head = document.createElement('strong');
-      head.textContent = 'Missing values — answer these before calculating:';
+      head.textContent = 'A few details will help us build your plan:';
       const ul = document.createElement('ul');
       qs.forEach((q) => {
         const li = document.createElement('li');
@@ -678,6 +1068,54 @@ function formatCompactAmount(amount, currency) {
   return `${symbol}${Math.round(amount).toLocaleString()}`;
 }
 
+const CURRENCY_SYMBOLS = { INR: '₹', USD: '$', GBP: '£', EUR: '€' };
+
+function formatFriendlyMoney(amount, currency) {
+  const code = String(currency || 'INR').toUpperCase();
+  if (code === 'INR') {
+    if (amount >= 10_000_000) return `₹${(amount / 10_000_000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} crore`;
+    if (amount >= 100_000) return `₹${(amount / 100_000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} lakh`;
+    return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+  }
+  const locale = code === 'GBP' ? 'en-GB' : code === 'EUR' ? 'de-DE' : 'en-US';
+  const value = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(Math.round(amount));
+  return `${CURRENCY_SYMBOLS[code] || `${code} `}${value}`;
+}
+
+function updateMoneyField(input, { formatOnBlur = false } = {}) {
+  if (!input) return;
+  const currency = profileCurrencyInput?.value || 'INR';
+  const raw = input.value.trim().replace(/,/g, '');
+  if (formatOnBlur && /^\d+(?:\.\d+)?$/.test(raw)) {
+    const amount = Number(raw);
+    if (Number.isFinite(amount)) {
+      const locale = currency === 'INR' ? 'en-IN' : currency === 'GBP' ? 'en-GB' : currency === 'EUR' ? 'de-DE' : 'en-US';
+      input.value = amount.toLocaleString(locale, { maximumFractionDigits: 2 });
+    }
+  }
+  const preview = document.querySelector(`[data-money-preview="${input.id}"]`);
+  const amount = parseNumericCost(input.value);
+  if (preview) {
+    preview.textContent = amount === null
+      ? ''
+      : `${formatFriendlyMoney(amount, currency)}${input.dataset.money === 'monthly' ? ' a month' : ''}`;
+  }
+  input.closest('.profile-field, .profile-group')?.querySelectorAll('[data-money-prefix]').forEach((prefix) => {
+    prefix.textContent = CURRENCY_SYMBOLS[currency] || currency;
+  });
+}
+
+function updateAllMoneyFields({ formatOnBlur = false } = {}) {
+  document.querySelectorAll('[data-money]').forEach((input) => updateMoneyField(input, { formatOnBlur }));
+}
+
+document.querySelectorAll('[data-money]').forEach((input) => {
+  input.addEventListener('input', () => updateMoneyField(input));
+  input.addEventListener('blur', () => updateMoneyField(input, { formatOnBlur: true }));
+});
+
+profileCurrencyInput?.addEventListener('change', () => updateAllMoneyFields());
+
 function sortEventsChronologically() {
   currentEvents.sort((a, b) => {
     const aYear = Number.isFinite(a.year) ? a.year : Number.POSITIVE_INFINITY;
@@ -694,6 +1132,7 @@ function renderProfileSnapshot() {
   if (!profileSnapshot) return;
   profileSnapshot.replaceChildren();
   const p = currentProfile || {};
+  updateStoryChips(p);
   const entries = [];
   if (p.current_age != null && p.target_retirement_age != null) {
     const years = p.target_retirement_age - p.current_age;
@@ -1080,8 +1519,8 @@ function renderBubbleEditor() {
 
   const basisSelect = document.createElement('select');
   [
-    ['stated', 'Stated by you'],
-    ['estimated', 'AI ballpark estimate'],
+    ['stated', 'Entered by you'],
+    ['estimated', 'Rough estimate'],
     ['unknown', 'Not set yet'],
   ].forEach(([val, text]) => {
     const opt = document.createElement('option');
@@ -1111,7 +1550,7 @@ function renderBubbleEditor() {
     renderEvents();
     if (currentView === 'bubbles') renderBubbleTimeline({ rebuildEditor: false });
   });
-  makeField('Numeric amount', amountInput);
+  makeField('Amount (numbers only)', amountInput);
 
   const inflInput = document.createElement('input');
   inflInput.type = 'number';
@@ -1335,7 +1774,7 @@ function showLifeMap(result) {
   setTimelineView(currentView);
   renderAllTimelineViews();
   renderConfirmationPanel(result.followUpQuestions || null);
-  lifeMap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setFlowStep('check');
   const missingCount = Array.isArray(result.missingFields) ? result.missingFields.length : 0;
   status.textContent = missingCount > 0
     ? `We found ${currentEvents.length} life event${currentEvents.length === 1 ? '' : 's'}. Add the ${missingCount} missing detail${missingCount === 1 ? '' : 's'} below before seeing your plan.`
@@ -1358,10 +1797,12 @@ async function readApiError(response, fallback, endpoint) {
 }
 
 async function runVoicePipeline(audioBlob, extension) {
+  pendingVoiceAudio = audioBlob;
+  pendingVoiceExtension = extension;
+  voiceRetryMode = 'transcribe';
   openVoiceOverlay();
   voiceOverlay.setAttribute('aria-busy', 'true');
   requestController = new AbortController();
-  let failedStep = 'transcribe';
 
   try {
     // Phase 2: Send recorded audio to ElevenLabs API for speech-to-text
@@ -1392,57 +1833,23 @@ async function runVoicePipeline(audioBlob, extension) {
       throw new Error('No speech was detected in that recording. Please try again.');
     }
 
-    // Show transcript immediately before understanding the story.
+    // Keep the transcript editable before the story is analyzed.
+    pendingTranscript = transcript;
     story.value = transcript;
     updateCount();
-    voiceOverlayTranscript.textContent = transcript;
-    voiceOverlayTranscript.hidden = false;
-
-    // Send the editable transcript for life event extraction.
-    failedStep = 'analyze';
+    voiceOverlayTranscript.value = transcript;
+    voiceTranscriptWrap.hidden = false;
     setVoicePipelineStep('analyze');
     setOverlay(
-      'analyzing',
-      'Understanding your story',
-      'Finding life events for you to review…',
-      'Working…',
+      'review',
+      'Your words, your way',
+      'Edit anything you like, then we’ll find the life events together.',
+      'Stop listening',
     );
-    voiceOverlayStop.disabled = true;
-
-    const analyzeResponse = await fetch('/api/life-events', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: transcript, profile: readProfileInputs() }),
-      signal: requestController.signal,
-    });
-    if (!analyzeResponse.ok) {
-      throw new Error(await readApiError(analyzeResponse, 'We could not understand your story. Please try again.', '/api/life-events'));
-    }
-    const result = await analyzeResponse.json().catch(() => ({}));
-
-    // Phase 4: Continue to the next phase (editable life timeline)
-    setVoicePipelineStep('next');
-    setOverlay(
-      'complete',
-      'Continuing to your life map',
-      'Your story is organized and ready to review.',
-      'Opening…',
-    );
-    voiceOverlayStop.disabled = true;
-    await new Promise((resolve) => setTimeout(resolve, 450));
-
-    if (!voiceOverlay.open) return;
-    voiceOverlay.close();
-    showLifeMap({ ...result, transcript: result.transcript || transcript });
   } catch (error) {
     if (error.name === 'AbortError') return;
-    setVoicePipelineStep(failedStep, { isError: true });
-    setOverlay(
-      'error',
-      failedStep === 'transcribe' ? 'Could not write it down' : 'Could not understand your story',
-      error.message || 'Please try again.',
-      'Close',
-    );
+    setVoicePipelineStep('transcribe', { isError: true });
+    setOverlay('error', 'Could not write it down', error.message || 'Please try again.', 'Close');
     status.textContent = error.message || 'The voice workflow could not complete. Please try again.';
     status.dataset.state = 'error';
   } finally {
@@ -1452,7 +1859,56 @@ async function runVoicePipeline(audioBlob, extension) {
   }
 }
 
+async function analyzeReviewedTranscript(transcript) {
+  const text = String(transcript || '').trim();
+  if (!text) {
+    voiceTranscriptWrap.hidden = false;
+    voiceOverlayTranscript.focus();
+    setOverlay('review', 'Your words, your way', 'Add a few words, or record again when you’re ready.', 'Stop listening');
+    return;
+  }
+  pendingTranscript = text;
+  story.value = text;
+  voiceOverlayTranscript.value = text;
+  updateCount();
+  voiceRetryMode = 'analyze';
+  setVoicePipelineStep('analyze');
+  setOverlay('analyzing', 'Understanding your story', 'Finding life events and details for you to review…', 'Working…');
+  voiceOverlay.setAttribute('aria-busy', 'true');
+  requestController = new AbortController();
+  try {
+    const response = await fetch('/api/life-events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, profile: readProfileInputs() }),
+      signal: requestController.signal,
+    });
+    if (!response.ok) {
+      throw new Error(await readApiError(response, 'We could not understand your story. Please try again.', '/api/life-events'));
+    }
+    const result = await response.json().catch(() => ({}));
+    setVoicePipelineStep('next');
+    setOverlay('complete', 'Your life events are ready', 'You can review and edit them on the next screen.', 'Opening…');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (!voiceOverlay.open) return;
+    voiceOverlay.close();
+    showLifeMap({ ...result, transcript: result.transcript || text });
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+    setVoicePipelineStep('analyze', { isError: true });
+    setOverlay('error', 'Could not understand your story', error.message || 'Please try again.', 'Close');
+    status.textContent = error.message || 'The story could not be understood. Please try again.';
+    status.dataset.state = 'error';
+  } finally {
+    requestController = undefined;
+    voiceOverlay.removeAttribute('aria-busy');
+    voiceOverlayStop.disabled = false;
+  }
+}
+
 async function analyzeStory(payload, isAudio = false) {
+  pendingTranscript = story.value.trim();
+  voiceRetryMode = 'analyze';
   openVoiceOverlay();
   setVoicePipelineStep('analyze', { visible: isAudio });
   setOverlay(
@@ -1478,12 +1934,14 @@ async function analyzeStory(payload, isAudio = false) {
       throw new Error(await readApiError(response, 'The story could not be analyzed.', '/api/life-events'));
     }
     const result = await response.json().catch(() => ({}));
-    voiceOverlayTranscript.textContent = result.transcript || '';
-    voiceOverlayTranscript.hidden = !result.transcript;
+    voiceOverlayTranscript.value = result.transcript || '';
+    voiceTranscriptWrap.hidden = !result.transcript;
     voiceOverlay.close();
     showLifeMap(result);
   } catch (error) {
     if (error.name === 'AbortError') return;
+    pendingTranscript = story.value.trim();
+    voiceRetryMode = 'analyze';
     setVoicePipelineStep('analyze', { isError: true, visible: isAudio });
     setOverlay('error', 'We could not build the timeline', error.message || 'Please try again.', 'Close');
     status.textContent = error.message || 'The story could not be analyzed. Please try again.';
@@ -1508,6 +1966,7 @@ async function startRecording() {
 
   if (window.location.protocol === 'file:') {
     openVoiceOverlay();
+    voiceRetryMode = 'record';
     setVoicePipelineStep('record', { isError: true });
     setOverlay('error', 'Open via local server', 'Start Fin Get with npm start and open the printed localhost URL so microphone recording and API calls work.', 'Close');
     return;
@@ -1515,6 +1974,7 @@ async function startRecording() {
 
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
     openVoiceOverlay();
+    voiceRetryMode = 'record';
     setVoicePipelineStep('record', { isError: true });
     setOverlay('error', 'Audio recording is not available', 'Try a supported browser (Chrome, Edge, or Safari) over localhost, or type your story instead.', 'Close');
     return;
@@ -1592,6 +2052,7 @@ async function startRecording() {
     stopStream();
     recorder = undefined;
     const permissionDenied = error.name === 'NotAllowedError' || error.name === 'SecurityError';
+    voiceRetryMode = 'record';
     setVoicePipelineStep('record', { isError: true });
     setOverlay('error', permissionDenied ? 'Microphone access was blocked' : 'Could not start recording', permissionDenied
       ? 'Allow microphone access in your browser settings, or type your story instead.'
@@ -1603,16 +2064,51 @@ async function startRecording() {
 
 micButton.addEventListener('click', startRecording);
 voiceOverlayStop.addEventListener('click', () => {
-  if (recorder?.state === 'recording') {
+  if (recorder && ['recording', 'paused'].includes(recorder.state)) {
     setOverlay('stopping', 'Finishing your recording', 'Your audio will be transcribed and organized next.', 'Finishing…');
     voiceOverlayStop.disabled = true;
     recorder.stop();
-  } else {
-    voiceOverlay.close();
   }
+});
+voiceOverlayPause?.addEventListener('click', () => {
+  if (!recorder) return;
+  if (recorder.state === 'recording') {
+    recorder.pause();
+    setOverlay('paused', 'Recording paused', 'Take your time. Resume whenever you’re ready.', 'Stop recording');
+  } else if (recorder.state === 'paused') {
+    recorder.resume();
+    setOverlay('recording', 'Listening now', 'Speak naturally. Stop whenever you are ready.', 'Stop & continue');
+  }
+});
+voiceOverlayCancel?.addEventListener('click', () => {
+  captureGeneration += 1;
+  requestController?.abort();
+  requestController = undefined;
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  recorder = undefined;
+  stopStream();
+  if (voiceOverlay.open) voiceOverlay.close();
+});
+voiceOverlayRetry?.addEventListener('click', () => {
+  if (voiceRetryMode === 'transcribe' && pendingVoiceAudio) {
+    runVoicePipeline(pendingVoiceAudio, pendingVoiceExtension);
+  } else if (voiceRetryMode === 'record') {
+    voiceOverlay.close();
+    startRecording();
+  } else {
+    analyzeReviewedTranscript(voiceOverlayTranscript.value || pendingTranscript || story.value);
+  }
+});
+voiceOverlayContinue?.addEventListener('click', () => analyzeReviewedTranscript(voiceOverlayTranscript.value));
+voiceOverlayTranscript?.addEventListener('input', () => {
+  pendingTranscript = voiceOverlayTranscript.value;
+  story.value = pendingTranscript;
+  updateCount();
+  scheduleDraftSave();
 });
 voiceOverlay.addEventListener('close', () => {
   captureGeneration += 1;
+  requestController?.abort();
   if (recorder?.state === 'recording') {
     recorder.stop();
   }
@@ -1631,7 +2127,7 @@ form.addEventListener('submit', async (event) => {
   const profile = readProfileInputs();
   if (text.length < 3 && !profile) {
     story.setAttribute('aria-invalid', 'true');
-    help.textContent = 'Share even a short line about yourself or your plans, and Fin Get will estimate the rest.';
+    help.textContent = 'Share a short line about your life or plans — missing details stay blank and we’ll ask before calculating.';
     status.textContent = 'Write a brief note, speak your story, or enter any single detail to begin.';
     status.dataset.state = 'error';
     story.focus();
@@ -1716,10 +2212,10 @@ const NUDGE_META = {
   current_age: { label: 'Current age', type: 'number', placeholder: 'e.g. 40', min: 1, max: 119 },
   target_retirement_age: { label: 'Age you hope to retire', type: 'number', placeholder: 'e.g. 60', min: 2, max: 119 },
   plan_end_age: { label: 'Plan through age', type: 'number', placeholder: '95', min: 40, max: 120 },
-  monthly_income: { label: 'Take-home monthly income (after tax)', type: 'text', placeholder: 'e.g. ₹4L / month' },
-  monthly_expenses: { label: 'Usual monthly spending (excluding loan payments)', type: 'text', placeholder: 'e.g. ₹1L / month' },
-  monthly_investment: { label: 'How much do you invest each month?', type: 'text', placeholder: 'e.g. ₹2L / month' },
-  liquid_investments: { label: 'Savings you can withdraw (not emergency cash)', type: 'text', placeholder: 'e.g. ₹30L' },
+  monthly_income: { label: 'Take-home monthly income (after tax)', type: 'text', placeholder: 'e.g. 4 lakh', money: 'monthly' },
+  monthly_expenses: { label: 'Usual monthly spending (excluding loan payments)', type: 'text', placeholder: 'e.g. 1 lakh', money: 'monthly' },
+  monthly_investment: { label: 'How much do you invest each month?', type: 'text', placeholder: 'e.g. 50,000', money: 'monthly' },
+  liquid_investments: { label: 'Savings you can withdraw (not emergency cash)', type: 'text', placeholder: 'e.g. 30 lakh', money: 'once' },
   retirement_style: {
     label: 'Retirement style',
     type: 'select',
@@ -1740,13 +2236,17 @@ const NUDGE_META = {
     ],
   },
   place: { label: 'Planned retirement place', type: 'text', placeholder: 'e.g. Pune, India' },
-  currency: { label: 'Currency', type: 'text', placeholder: 'e.g. INR, USD, GBP' },
+  currency: {
+    label: 'Currency',
+    type: 'select',
+    options: [['INR', 'INR · Indian rupee'], ['USD', 'USD · US dollar'], ['GBP', 'GBP · British pound'], ['EUR', 'EUR · Euro']],
+  },
 };
 
 const PROTECTION_META = [
-  ['emergency_cash', { label: 'Emergency cash held (optional)', type: 'text', placeholder: 'e.g. ₹9L cash' }],
-  ['health_cover', { label: 'Health insurance cover (optional)', type: 'text', placeholder: 'e.g. ₹20L family floater' }],
-  ['life_cover', { label: 'Term / life cover (optional)', type: 'text', placeholder: 'e.g. ₹1 Cr term cover' }],
+  ['emergency_cash', { label: 'Emergency cash held (optional)', type: 'text', placeholder: 'e.g. 9 lakh', money: 'once' }],
+  ['health_cover', { label: 'Health insurance cover (optional)', type: 'text', placeholder: 'e.g. 20 lakh', money: 'once' }],
+  ['life_cover', { label: 'Term / life cover (optional)', type: 'text', placeholder: 'e.g. 1 crore', money: 'once' }],
 ];
 
 let activeNudgeKeys = [];
@@ -1764,7 +2264,7 @@ function openNudgeModal(missingKeys, { includeProtectionOnly = false } = {}) {
   }
   if (nudgeCopy) {
     nudgeCopy.textContent = includeProtectionOnly
-      ? 'Add your actual cash buffer and insurance cover so the adequacy cards measure real coverage against your targets.'
+      ? 'Add your emergency cash and insurance cover so your safety net checks use your real numbers.'
       : 'A few details will help us show a clearer range of possible outcomes and a plan based on your situation.';
   }
 
@@ -1787,12 +2287,35 @@ function openNudgeModal(missingKeys, { includeProtectionOnly = false } = {}) {
       control = document.createElement('input');
       control.type = meta.type;
       control.placeholder = meta.placeholder || '';
+      if (meta.type === 'number') control.inputMode = 'numeric';
+      if (meta.money) {
+        control.inputMode = 'decimal';
+        control.dataset.money = meta.money;
+      }
       if (meta.min !== undefined) control.min = String(meta.min);
       if (meta.max !== undefined) control.max = String(meta.max);
       if (merged[key] != null) control.value = String(merged[key]);
     }
     control.dataset.nudgeKey = key;
-    label.append(caption, control);
+    control.id = `nudge-${key}`;
+    if (meta.money) {
+      const wrap = document.createElement('span');
+      wrap.className = 'money-input';
+      const prefix = document.createElement('span');
+      prefix.dataset.moneyPrefix = '';
+      prefix.setAttribute('aria-hidden', 'true');
+      prefix.textContent = CURRENCY_SYMBOLS[profileCurrencyInput?.value || 'INR'];
+      const preview = document.createElement('small');
+      preview.className = 'money-preview';
+      preview.dataset.moneyPreview = control.id;
+      wrap.append(prefix, control);
+      label.append(caption, wrap, preview);
+      control.addEventListener('input', () => updateMoneyField(control));
+      control.addEventListener('blur', () => updateMoneyField(control, { formatOnBlur: true }));
+      updateMoneyField(control);
+    } else {
+      label.append(caption, control);
+    }
     nudgeFields.append(label);
   };
 
@@ -1802,7 +2325,7 @@ function openNudgeModal(missingKeys, { includeProtectionOnly = false } = {}) {
     });
     const divider = document.createElement('div');
     divider.className = 'nudge-divider';
-    divider.textContent = 'Optional — for stronger adequacy checks';
+    divider.textContent = 'Optional — for stronger safety net checks';
     nudgeFields.append(divider);
   }
 
@@ -1872,6 +2395,7 @@ async function generateRetirementReport() {
       approveHint.textContent = 'Report generated from your confirmed values. Edit any input or goal above and click Confirm to recalculate.';
     }
     setApproveBusy(false, 'Report ready below.');
+    setFlowStep('plan');
   } catch (error) {
     setApproveBusy(false, error.message || 'Could not generate the report. Please try again.');
     if (reportStatus) reportStatus.dataset.state = 'error';
@@ -1933,7 +2457,7 @@ nudgeForm?.addEventListener('submit', (e) => {
 });
 
 reportEditTimelineBtn?.addEventListener('click', () => {
-  lifeMap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setFlowStep('map');
 });
 
 reportUpdateProtectionBtn?.addEventListener('click', () => {
@@ -1999,6 +2523,14 @@ exportButton.addEventListener('click', () => {
 });
 
 updateCount();
+try {
+  const savedDraft = localStorage.getItem(DRAFT_KEY);
+  if (savedDraft) restoreDraft(JSON.parse(savedDraft));
+  else setFlowStep(stepFromHash() || 'tell', { push: false, scroll: false });
+} catch {
+  setFlowStep('tell', { push: false, scroll: false });
+  if (draftStatus) draftStatus.textContent = 'This browser could not restore a draft from this device.';
+}
 
 // Restore the signed-in user's most recently generated report on page reload.
 fetch('/api/report')

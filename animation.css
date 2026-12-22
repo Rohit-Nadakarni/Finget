@@ -244,20 +244,28 @@
   will-change: height;
 }
 
-/* Transcript preview inside the same clean card */
-.voice-overlay__surface > .voice-overlay__transcript:not([hidden]) {
-  max-height: 6.5lh;
-  overflow-y: auto;
+/* Editable transcript preview inside the same clean card */
+.voice-transcript-wrap:not([hidden]) {
+  display: grid;
+  gap: 7px;
   max-width: none;
   margin-top: 16px;
+  color: var(--color-ink-2);
+  text-align: left;
+  font-size: 12px;
+}
+
+.voice-overlay__transcript {
+  width: 100%;
+  max-height: 24lh;
   padding: 12px 14px;
   border: 1px solid rgba(74, 42, 36, 0.14);
   border-radius: 14px;
   color: var(--color-ink);
   background: rgba(255, 253, 249, 0.68);
   text-align: left;
-  font-size: 13.5px;
-  line-height: 1.5;
+  font: 400 16px/1.5 var(--font-body);
+  resize: vertical;
 }
 
 /* Integrated glass footer control row */
@@ -319,13 +327,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+.voice-overlay__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.voice-overlay__secondary {
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--glass-border);
+  border-radius: 9999px;
+  color: var(--color-ink-2);
+  background: var(--color-card);
+  font: 500 12px/1.2 var(--font-body);
+  cursor: pointer;
+}
+.voice-overlay__secondary:hover { color: var(--color-accent); border-color: var(--color-gold); }
+.voice-overlay__secondary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
 .voice-overlay:not([data-state="recording"]):not([data-state="stopping"]):not([data-state="transcribing"]):not([data-state="analyzing"]) .vo-timer {
   display: none;
 }
 
 .voice-overlay__stop {
   flex-shrink: 0;
-  min-height: 36px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0 16px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 9999px;
@@ -378,9 +401,8 @@
     padding: 10px 12px;
   }
 
-  .voice-overlay__stop {
-    width: 100%;
-  }
+  .voice-overlay__actions { width: 100%; justify-content: stretch; }
+  .voice-overlay__actions > button { flex: 1 1 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -394,16 +416,7 @@
   }
 }
 
-/* Minimum readable control text and touch targets across the flow. */
-button:not([data-compact-target]) {
-  min-width: 44px;
-  min-height: 44px;
-}
-
-summary:not([data-compact-target]) {
-  min-height: 44px;
-}
-
+/* Input text floor prevents iOS zoom while keeping blur strictly for overlays. */
 input:not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {

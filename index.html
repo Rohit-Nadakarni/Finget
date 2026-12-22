@@ -9,6 +9,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,300;6..72,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./tokens.css">
+    <link rel="stylesheet" href="./base.css">
     <link rel="stylesheet" href="./style.css">
     <link rel="stylesheet" href="./report.css">
     <link rel="stylesheet" href="./animation.css">
@@ -28,7 +30,7 @@
     <nav class="flow-progress" id="flow-progress" aria-label="Retirement plan steps">
       <div class="flow-progress__top">
         <button class="flow-back" id="flow-back" type="button" hidden>Back</button>
-        <p class="draft-status" id="draft-status" role="status">Your draft is saved on this device.</p>
+        <p class="draft-status" id="draft-status" role="status">Your draft will be saved on this device as you go.</p>
         <button class="flow-clear" id="clear-draft" type="button">Clear my data</button>
         <button class="flow-clear" id="undo-clear-draft" type="button" hidden>Undo</button>
       </div>
@@ -121,7 +123,7 @@
                 </button>
               </div>
               <div class="form-meta"><span id="story-help">Rough amounts are fine. Include your currency and whether each is monthly or yearly.</span><span id="word-count">0 words</span></div>
-              <p class="voice-privacy-note" id="voice-privacy-note">If you speak, ElevenLabs transcribes the audio. Sarvam AI uses the transcript to find life events. You can review it before continuing.</p>
+              <p class="voice-privacy-note" id="voice-privacy-note">Before recording starts: if you speak, ElevenLabs turns your audio into text and Sarvam AI reads that text to find life events. Audio is never saved on this device, and you can edit the words before continuing.</p>
               <details class="profile-drawer" id="profile-drawer">
                 <summary>Add or adjust your financial details directly</summary>
                 <div class="profile-drawer__grid">
@@ -139,15 +141,18 @@
                   </label>
                   <label class="profile-field">
                     <span>Take-home monthly income (after tax)</span>
-                    <input id="profile-income" type="text" placeholder="e.g. ₹4L / month">
+                    <span class="money-input"><span data-money-prefix aria-hidden="true">₹</span><input id="profile-income" type="text" inputmode="decimal" data-money="monthly" placeholder="e.g. 4 lakh"></span>
+                    <small class="money-preview" data-money-preview="profile-income"></small>
                   </label>
                   <label class="profile-field">
                     <span>Usual monthly spending (excluding loan payments)</span>
-                    <input id="profile-expenses" type="text" placeholder="e.g. ₹1L / month">
+                    <span class="money-input"><span data-money-prefix aria-hidden="true">₹</span><input id="profile-expenses" type="text" inputmode="decimal" data-money="monthly" placeholder="e.g. 1 lakh"></span>
+                    <small class="money-preview" data-money-preview="profile-expenses"></small>
                   </label>
                   <label class="profile-field">
                     <span>How much do you invest each month?</span>
-                    <input id="profile-investment" type="text" placeholder="e.g. ₹2L / month">
+                    <span class="money-input"><span data-money-prefix aria-hidden="true">₹</span><input id="profile-investment" type="text" inputmode="decimal" data-money="monthly" placeholder="e.g. 50,000"></span>
+                    <small class="money-preview" data-money-preview="profile-investment"></small>
                   </label>
                   <label class="profile-field">
                     <span>How much might your monthly investment grow each year? (%)</span>
@@ -155,7 +160,8 @@
                   </label>
                   <label class="profile-field">
                     <span>Savings you can withdraw (not emergency cash)</span>
-                    <input id="profile-savings" type="text" placeholder="e.g. ₹30L">
+                    <span class="money-input"><span data-money-prefix aria-hidden="true">₹</span><input id="profile-savings" type="text" inputmode="decimal" data-money="once" placeholder="e.g. 30 lakh"></span>
+                    <small class="money-preview" data-money-preview="profile-savings"></small>
                   </label>
                   <label class="profile-field">
                     <span>Saving &amp; investment types</span>
@@ -167,7 +173,12 @@
                   </label>
                   <label class="profile-field">
                     <span>Currency</span>
-                    <input id="profile-currency" type="text" placeholder="e.g. INR, USD, GBP">
+                    <select id="profile-currency">
+                      <option value="INR" selected>INR · Indian rupee</option>
+                      <option value="USD">USD · US dollar</option>
+                      <option value="GBP">GBP · British pound</option>
+                      <option value="EUR">EUR · Euro</option>
+                    </select>
                   </label>
                   <fieldset class="profile-choice profile-field--full">
                     <legend>Retirement style</legend>
@@ -201,20 +212,23 @@
                   </fieldset>
                   <label class="profile-field">
                     <span>Emergency cash held (today’s money)</span>
-                    <input id="profile-emergency" type="text" placeholder="e.g. ₹9L cash">
+                    <span class="money-input"><span data-money-prefix aria-hidden="true">₹</span><input id="profile-emergency" type="text" inputmode="decimal" data-money="once" placeholder="e.g. 9 lakh"></span>
+                    <small class="money-preview" data-money-preview="profile-emergency"></small>
                   </label>
                   <label class="profile-field">
                     <span>Health insurance cover</span>
-                    <input id="profile-health-cover" type="text" placeholder="e.g. ₹20L family floater">
+                    <span class="money-input"><span data-money-prefix aria-hidden="true">₹</span><input id="profile-health-cover" type="text" inputmode="decimal" data-money="once" placeholder="e.g. 20 lakh"></span>
+                    <small class="money-preview" data-money-preview="profile-health-cover"></small>
                   </label>
                   <label class="profile-field profile-field--full">
                     <span>Term / life insurance cover</span>
-                    <input id="profile-life-cover" type="text" placeholder="e.g. ₹1 Cr term cover">
+                    <span class="money-input"><span data-money-prefix aria-hidden="true">₹</span><input id="profile-life-cover" type="text" inputmode="decimal" data-money="once" placeholder="e.g. 1 crore"></span>
+                    <small class="money-preview" data-money-preview="profile-life-cover"></small>
                   </label>
 
                   <div class="sublist-section">
                     <div class="sublist-head">
-                      <span>Loan EMIs (optional)</span>
+                      <span>Loan payments (optional)</span>
                       <button type="button" class="sublist-add-btn" id="add-loan-btn">+ Add loan</button>
                     </div>
                     <div class="sublist-items" id="loans-list"></div>
@@ -376,7 +390,7 @@
                 <div class="freedom-stat">
                   <span>If your income stopped today</span>
                   <strong id="liquid-runway">—</strong>
-                  <small>liquid / (E + EMI)</small>
+                  <small>months of essential bills covered</small>
                 </div>
               </div>
             </div>
@@ -441,7 +455,7 @@
               <div class="report-card__head">
                 <div>
                   <p class="report-card__eyebrow">04 · Protection Foundation</p>
-                  <h3>Emergency fund &amp; insurance adequacy</h3>
+                  <h3>Your safety net &amp; insurance</h3>
                 </div>
               </div>
               <div class="adequacy-grid" id="adequacy-grid"></div>
@@ -531,7 +545,10 @@
           <h2 id="voice-overlay-title">Tell it in your own words.</h2>
           <p id="voice-overlay-copy">Your recording will be transcribed and organized into events.</p>
           <div class="vo-eq" id="vo-equalizer" aria-hidden="true"></div>
-          <p class="voice-overlay__transcript" id="voice-overlay-transcript" hidden></p>
+          <label class="voice-transcript-wrap" id="voice-transcript-wrap" hidden>
+            <span>Review or edit your words</span>
+            <textarea class="voice-overlay__transcript" id="voice-overlay-transcript" rows="5"></textarea>
+          </label>
 
           <div class="vo-control-bar">
             <div class="vo-status-group">
@@ -539,7 +556,13 @@
               <span class="voice-overlay__status" id="voice-overlay-status" role="status">Preparing audio capture</span>
               <span class="vo-timer" id="vo-timer">00:00</span>
             </div>
-            <button class="voice-overlay__stop" id="voice-overlay-stop" type="button">Stop listening</button>
+            <div class="voice-overlay__actions">
+              <button class="voice-overlay__secondary" id="voice-overlay-pause" type="button" hidden>Pause</button>
+              <button class="voice-overlay__secondary" id="voice-overlay-cancel" type="button">Cancel</button>
+              <button class="voice-overlay__secondary" id="voice-overlay-retry" type="button" hidden>Try again</button>
+              <button class="voice-overlay__secondary" id="voice-overlay-continue" type="button" hidden>Use this story</button>
+              <button class="voice-overlay__stop" id="voice-overlay-stop" type="button">Stop listening</button>
+            </div>
           </div>
         </div>
       </div>

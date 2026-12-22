@@ -169,17 +169,17 @@
         accent: (m.extraMonthlySavingBase || 0) > 0,
       },
       {
-        label: 'Funded score (base)',
+        label: 'Plan funded',
         value: `${funded}%`,
-        sub: `Through age ${report.inputs.planEndAge || 95} (${report.inputs.retireAge - report.inputs.currentAge} yrs to R)`,
+        sub: `Through age ${report.inputs.planEndAge || 95} (${report.inputs.retireAge - report.inputs.currentAge} yrs until retirement)`,
       },
       {
-        label: 'Corpus depletion age',
+        label: 'Age your money runs out',
         value: m.depletionAgeBase === null ? '100+' : `Age ${m.depletionAgeBase}`,
         sub: `Best: ${m.depletionAgeBest === null ? '100+' : m.depletionAgeBest} · Worst: ${m.depletionAgeWorst === null ? '100+' : m.depletionAgeWorst}`,
       },
       {
-        label: 'Monthly income at R',
+        label: 'Monthly income when you retire',
         value: `${formatMoney(m.inflationAdjustedMonthlyIncome, c)}/mo`,
         sub: `${futureLbl} · ${formatMoney(m.todayMonthlyIncome, c)}/mo (${todayLbl})`,
       },
@@ -329,7 +329,7 @@
       const val = (maxY * t) / 4;
       const y = yOf(val);
       svg.append(svgEl('line', { x1: pad.left, y1: y, x2: W - pad.right, y2: y, stroke: '#e6ddd2', 'stroke-width': 1 }));
-      const txt = svgEl('text', { x: pad.left - 10, y: y + 4, 'text-anchor': 'end', fill: '#64564c', 'font-size': 11 });
+      const txt = svgEl('text', { x: pad.left - 10, y: y + 4, 'text-anchor': 'end', fill: '#64564c', 'font-size': 12 });
       txt.textContent = formatMoney(val, c);
       svg.append(txt);
     }
@@ -338,18 +338,18 @@
     const tickStep = (maxAge - minAge) > 45 ? 10 : 5;
     for (let age = Math.ceil(minAge / tickStep) * tickStep; age <= maxAge; age += tickStep) {
       const x = xOf(age);
-      const txt = svgEl('text', { x, y: H - 14, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 11 });
+      const txt = svgEl('text', { x, y: H - 14, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 12 });
       txt.textContent = `${age}`;
       svg.append(txt);
     }
-    const axisLbl = svgEl('text', { x: pad.left + iw / 2, y: H - 1, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 10.5 });
+    const axisLbl = svgEl('text', { x: pad.left + iw / 2, y: H - 1, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 12 });
     axisLbl.textContent = 'Age (years)';
     svg.append(axisLbl);
 
     // Shaded shortfall gap between Base and Required at retirement (if Base < Required)
     const rx = xOf(report.inputs.retireAge);
     svg.append(svgEl('line', { x1: rx, y1: pad.top, x2: rx, y2: pad.top + ih, stroke: '#c89b4f', 'stroke-width': 1.4, 'stroke-dasharray': '5 4' }));
-    const retLbl = svgEl('text', { x: rx, y: pad.top - 8, 'text-anchor': 'middle', fill: '#8b6220', 'font-size': 10.5, 'font-weight': 600 });
+    const retLbl = svgEl('text', { x: rx, y: pad.top - 8, 'text-anchor': 'middle', fill: '#8b6220', 'font-size': 12, 'font-weight': 600 });
     retLbl.textContent = `Retire ${report.inputs.retireAge}`;
     svg.append(retLbl);
 
@@ -369,7 +369,7 @@
     svg.append(svgEl('path', { d: pathOf(bestS), fill: 'none', stroke: '#265940', 'stroke-width': 2.2, 'stroke-dasharray': '6 4' }));
     svg.append(svgEl('path', { d: pathOf(baseS), fill: 'none', stroke: '#581115', 'stroke-width': 2.8, 'stroke-linecap': 'round' }));
     if (bestClipped) {
-      const clipNote = svgEl('text', { x: W - pad.right, y: pad.top - 8, 'text-anchor': 'end', fill: '#1e4f36', 'font-size': 10 });
+      const clipNote = svgEl('text', { x: W - pad.right, y: pad.top - 8, 'text-anchor': 'end', fill: '#1e4f36', 'font-size': 12 });
       clipNote.textContent = `Best peaks at ${formatMoney(rawBestMax, c)} (scale capped for detail)`;
       svg.append(clipNote);
     }
@@ -452,8 +452,8 @@
     }));
     const tVal = svgEl('text', { x: 56, y: 54, 'text-anchor': 'middle', fill: '#231a14', 'font-size': 22, 'font-family': 'Newsreader, Georgia, serif' });
     tVal.textContent = `${pct}%`;
-    const tSub = svgEl('text', { x: 56, y: 70, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 9.5, 'letter-spacing': '0.06em' });
-    tSub.textContent = 'TO AGE 95';
+    const tSub = svgEl('text', { x: 56, y: 70, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 12, 'letter-spacing': '0.03em' });
+    tSub.textContent = 'AGE 95';
     ring.append(tVal, tSub);
 
     const pills = document.createElement('div');
@@ -492,7 +492,7 @@
       const val = (maxY * t) / 3;
       const y = yOf(val);
       svg.append(svgEl('line', { x1: pad.left, y1: y, x2: W - pad.right, y2: y, stroke: '#e6ddd2', 'stroke-width': 1 }));
-      const txt = svgEl('text', { x: pad.left - 8, y: y + 4, 'text-anchor': 'end', fill: '#64564c', 'font-size': 10 });
+      const txt = svgEl('text', { x: pad.left - 8, y: y + 4, 'text-anchor': 'end', fill: '#64564c', 'font-size': 12 });
       txt.textContent = formatMoney(val, c);
       svg.append(txt);
     }
@@ -512,12 +512,12 @@
 
     const step = (maxAge - minAge) > 40 ? 15 : 10;
     for (let age = Math.ceil(minAge / step) * step; age <= maxAge; age += step) {
-      const txt = svgEl('text', { x: xOf(age), y: H - 10, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 10 });
+      const txt = svgEl('text', { x: xOf(age), y: H - 10, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 12 });
       txt.textContent = String(age);
       svg.append(txt);
     }
-    const cap = svgEl('text', { x: W - pad.right, y: pad.top + 10, 'text-anchor': 'end', fill: '#64564c', 'font-size': 9.5 });
-    cap.textContent = 'p10–p90 outer · p25–p75 inner · p50 median';
+    const cap = svgEl('text', { x: W - pad.right, y: pad.top + 10, 'text-anchor': 'end', fill: '#64564c', 'font-size': 12 });
+    cap.textContent = 'Wide range, likely range, and typical path';
     svg.append(cap);
     chartEl.append(svg);
   }
@@ -677,21 +677,21 @@
     svg.append(svgEl('path', { d: eqPath, fill: '#5e1317' }));
 
     [0, 50, 100].forEach((p) => {
-      const txt = svgEl('text', { x: pad.left - 8, y: yOf(p) + 4, 'text-anchor': 'end', fill: '#64564c', 'font-size': 10.5 });
+      const txt = svgEl('text', { x: pad.left - 8, y: yOf(p) + 4, 'text-anchor': 'end', fill: '#64564c', 'font-size': 12 });
       txt.textContent = `${p}%`;
       svg.append(txt);
     });
 
     const step = (maxAge - minAge) > 45 ? 10 : 5;
     for (let age = Math.ceil(minAge / step) * step; age <= maxAge; age += step) {
-      const txt = svgEl('text', { x: xOf(age), y: H - 10, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 10.5 });
+      const txt = svgEl('text', { x: xOf(age), y: H - 10, 'text-anchor': 'middle', fill: '#64564c', 'font-size': 12 });
       txt.textContent = String(age);
       svg.append(txt);
     }
 
     const rx = xOf(report.inputs.retireAge);
     svg.append(svgEl('line', { x1: rx, y1: pad.top, x2: rx, y2: pad.top + ih, stroke: '#fbf7f2', 'stroke-width': 2, 'stroke-dasharray': '5 4' }));
-    const rl = svgEl('text', { x: rx, y: pad.top - 6, 'text-anchor': 'middle', fill: '#231a14', 'font-size': 10.5, 'font-weight': 600 });
+    const rl = svgEl('text', { x: rx, y: pad.top - 6, 'text-anchor': 'middle', fill: '#231a14', 'font-size': 12, 'font-weight': 600 });
     rl.textContent = `Retire ${report.inputs.retireAge}`;
     svg.append(rl);
 
