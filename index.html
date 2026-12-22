@@ -334,10 +334,31 @@
           </section>
 
           <section class="report" id="retirement-report" aria-labelledby="report-title" hidden>
+            <div class="report-skeleton" id="report-skeleton" aria-busy="true" aria-label="Preparing your plan" hidden>
+              <div class="skeleton-bar skeleton-bar--lg"></div>
+              <div class="skeleton-bar skeleton-bar--md"></div>
+              <div class="skeleton-row"><div class="skeleton-card"></div><div class="skeleton-card"></div><div class="skeleton-card"></div></div>
+            </div>
+
             <div class="report-hero">
               <div class="report-hero__copy">
-                <p class="report-eyebrow" id="report-eyebrow">Approved Life Plan · Financial Briefing</p>
+                <p class="report-eyebrow" id="report-eyebrow">Your Retirement Plan</p>
                 <h2 id="report-title">Your Retirement Report</h2>
+                <div class="answer-first" id="answer-first" aria-label="Quick answers">
+                  <div class="answer-block">
+                    <span class="answer-block__label">Am I on track?</span>
+                    <p class="answer-block__value" id="answer-track"></p>
+                  </div>
+                  <div class="answer-block">
+                    <span class="answer-block__label">Why?</span>
+                    <ul class="answer-reasons" id="answer-reasons"></ul>
+                  </div>
+                  <div class="answer-block answer-block--actions">
+                    <span class="answer-block__label">What should I do now?</span>
+                    <ol class="action-plan action-plan--top" id="action-plan"></ol>
+                    <span class="visually-hidden" id="narrative-source-badge">Planning summary</span>
+                  </div>
+                </div>
                 <p class="report-lead" id="report-summary"></p>
                 <div class="report-actions no-print">
                   <button type="button" class="submit-button report-download-pdf" id="report-download-pdf-btn">Download PDF <span aria-hidden="true">↓</span></button>
@@ -355,122 +376,163 @@
               <div class="report-gauge-card" id="report-gauge-card"></div>
             </div>
 
-            <div class="freedom-banner" id="freedom-banner" hidden>
-              <div>
-                <p class="freedom-banner__eyebrow">Headline · Freedom Age (85% chance to age 95)</p>
-                <div class="freedom-banner__headline" id="freedom-headline"></div>
-                <p class="freedom-banner__delta" id="freedom-delta"></p>
-              </div>
-              <div class="freedom-stats">
-                <div class="freedom-stat">
-                  <span>Safe monthly spend</span>
-                  <strong id="safe-monthly-spend">—</strong>
-                  <small>in today’s money</small>
-                </div>
-                <div class="freedom-stat">
-                  <span>If your income stopped today</span>
-                  <strong id="liquid-runway">—</strong>
-                  <small>months of essential bills covered</small>
-                </div>
-              </div>
-            </div>
+            <nav class="report-tabs no-print" role="tablist" aria-label="Report sections" id="report-tabs">
+              <button type="button" role="tab" id="tab-btn-overview" aria-selected="true" aria-controls="tab-overview" data-report-tab="overview">Overview</button>
+              <button type="button" role="tab" id="tab-btn-goals" aria-selected="false" aria-controls="tab-goals" tabindex="-1" data-report-tab="goals">Goals</button>
+              <button type="button" role="tab" id="tab-btn-risk" aria-selected="false" aria-controls="tab-risk" tabindex="-1" data-report-tab="risk">Risk</button>
+              <button type="button" role="tab" id="tab-btn-protection" aria-selected="false" aria-controls="tab-protection" tabindex="-1" data-report-tab="protection">Protection</button>
+              <button type="button" role="tab" id="tab-btn-assumptions" aria-selected="false" aria-controls="tab-assumptions" tabindex="-1" data-report-tab="assumptions">Assumptions</button>
+            </nav>
 
-            <div class="report-kpis" id="report-kpis" aria-label="Key retirement metrics"></div>
-
-            <article class="report-card">
-              <div class="report-card__head">
+            <div class="report-tabpanel" role="tabpanel" id="tab-overview" aria-labelledby="tab-btn-overview" data-report-panel="overview">
+              <div class="freedom-banner" id="freedom-banner" hidden>
                 <div>
-                  <p class="report-card__eyebrow">How your savings could grow</p>
-                  <h3>Your savings over time</h3>
+                  <p class="freedom-banner__eyebrow">Headline · Freedom Age</p>
+                  <div class="freedom-banner__headline" id="freedom-headline"></div>
+                  <p class="freedom-banner__delta" id="freedom-delta"></p>
                 </div>
-                <div class="chart-legend">
-                  <span class="legend-item legend-item--best">Best</span>
-                  <span class="legend-item legend-item--base">Base</span>
-                  <span class="legend-item legend-item--worst">Worst</span>
-                  <span class="legend-item legend-item--req">Required target</span>
-                </div>
-              </div>
-              <div class="scenario-strip" id="scenario-strip"></div>
-              <div id="affordability-banner" class="affordability-banner" hidden></div>
-              <div class="chart-wrap" id="corpus-chart-wrap"></div>
-              <p class="report-card__commentary" id="scenario-commentary"></p>
-            </article>
-
-            <article class="report-card" id="goals-plan-card" hidden>
-              <div class="report-card__head">
-                <div>
-                  <p class="report-card__eyebrow">Goals Funding Schedule</p>
-                  <h3>Goal future costs &amp; monthly savings needed</h3>
-                </div>
-              </div>
-              <div class="goals-table-wrap" id="goals-table-wrap"></div>
-            </article>
-
-            <div class="report-grid-2">
-              <article class="report-card">
-                <div class="report-card__head">
-                  <div>
-                    <p class="report-card__eyebrow">Planning confidence</p>
-                    <h3>How likely is your money to last?</h3>
+                <div class="freedom-stats">
+                  <div class="freedom-stat">
+                    <span>Safe monthly spend</span>
+                    <strong id="safe-monthly-spend">—</strong>
+                    <small>in today’s money</small>
+                  </div>
+                  <div class="freedom-stat">
+                    <span>If your income stopped today</span>
+                    <strong id="liquid-runway">—</strong>
+                    <small>months of essential bills covered</small>
                   </div>
                 </div>
-                <div class="mc-layout" id="mc-summary"></div>
-                <div class="chart-wrap" id="mc-chart-wrap"></div>
-                <p class="report-card__commentary" id="mc-commentary"></p>
+              </div>
+
+              <div class="report-kpis" id="report-kpis" aria-label="Key retirement metrics"></div>
+
+              <article class="report-card whatif-card no-print" id="whatif-panel" hidden>
+                <div class="report-card__head">
+                  <div>
+                    <p class="report-card__eyebrow">Try a different path</p>
+                    <h3>What if?</h3>
+                  </div>
+                  <div class="whatif-head-actions">
+                    <span class="whatif-status" id="whatif-status" aria-live="polite"></span>
+                    <button type="button" class="export-button" id="whatif-reset-btn">Reset</button>
+                  </div>
+                </div>
+                <div class="whatif-grid">
+                  <label class="whatif-slider">
+                    <span>Retire at age <strong id="whatif-retire-val">—</strong></span>
+                    <input type="range" id="whatif-retire" min="25" max="75" step="1">
+                  </label>
+                  <label class="whatif-slider">
+                    <span>Invest each month <strong id="whatif-invest-val">—</strong></span>
+                    <input type="range" id="whatif-invest" min="0" max="500000" step="5000">
+                  </label>
+                  <label class="whatif-slider">
+                    <span>Spend each month <strong id="whatif-spend-val">—</strong></span>
+                    <input type="range" id="whatif-spend" min="0" max="500000" step="5000">
+                  </label>
+                </div>
+                <div class="whatif-compare" id="whatif-compare"></div>
               </article>
 
               <article class="report-card">
                 <div class="report-card__head">
                   <div>
-                    <p class="report-card__eyebrow">03 · Age 100 Check</p>
-                    <h3>Planning for a life to 100</h3>
+                    <p class="report-card__eyebrow">How your savings could grow</p>
+                    <h3>Your savings over time</h3>
+                  </div>
+                  <div class="chart-legend">
+                    <span class="legend-item legend-item--best">Best</span>
+                    <span class="legend-item legend-item--base">Base</span>
+                    <span class="legend-item legend-item--worst">Worst</span>
+                    <span class="legend-item legend-item--req">Required target</span>
                   </div>
                 </div>
-                <div class="longevity-panel" id="longevity-panel"></div>
-                <p class="report-card__commentary" id="longevity-commentary"></p>
+                <div class="scenario-strip" id="scenario-strip"></div>
+                <div id="affordability-banner" class="affordability-banner" hidden></div>
+                <div class="chart-wrap" id="corpus-chart-wrap"></div>
+                <p class="chart-summary" id="corpus-chart-summary"></p>
+                <details class="chart-table-details"><summary>View numbers as a table</summary><div class="goals-table-wrap" id="corpus-chart-table"></div></details>
+                <p class="report-card__commentary" id="scenario-commentary"></p>
               </article>
             </div>
 
-            <article class="report-card">
-              <div class="report-card__head">
-                <div>
-                  <p class="report-card__eyebrow">04 · Protection Foundation</p>
-                  <h3>Your safety net &amp; insurance</h3>
+            <div class="report-tabpanel" role="tabpanel" id="tab-goals" aria-labelledby="tab-btn-goals" data-report-panel="goals" hidden>
+              <article class="report-card" id="goals-plan-card" hidden>
+                <div class="report-card__head">
+                  <div>
+                    <p class="report-card__eyebrow">Your planned milestones</p>
+                    <h3>Goal future costs &amp; monthly savings needed</h3>
+                  </div>
                 </div>
-              </div>
-              <div class="adequacy-grid" id="adequacy-grid"></div>
-            </article>
+                <div class="goals-table-wrap" id="goals-table-wrap"></div>
+              </article>
+              <p class="empty-state" id="goals-empty" hidden>No extra goals added yet. Return to Your life map to add a home, education, or travel goal.</p>
+            </div>
 
-            <article class="report-card">
-              <div class="report-card__head">
-                <div>
-                  <p class="report-card__eyebrow">Your savings mix</p>
-                  <h3>How your investments may change over time</h3>
-                </div>
-                <div class="chart-legend">
-                  <span class="legend-item legend-item--equity">Equity</span>
-                  <span class="legend-item legend-item--debt">Debt</span>
-                  <span class="legend-item legend-item--cash">Cash</span>
-                </div>
-              </div>
-              <div class="glide-snapshots" id="glide-snapshots"></div>
-              <div class="chart-wrap" id="glide-chart-wrap"></div>
-              <p class="report-card__commentary" id="allocation-commentary"></p>
-            </article>
+            <div class="report-tabpanel" role="tabpanel" id="tab-risk" aria-labelledby="tab-btn-risk" data-report-panel="risk" hidden>
+              <div class="report-grid-2">
+                <article class="report-card">
+                  <div class="report-card__head">
+                    <div>
+                      <p class="report-card__eyebrow">Planning confidence</p>
+                      <h3>How likely is your money to last?</h3>
+                    </div>
+                  </div>
+                  <div class="mc-layout" id="mc-summary"></div>
+                  <div class="chart-wrap" id="mc-chart-wrap"></div>
+                  <p class="chart-summary" id="mc-chart-summary"></p>
+                  <details class="chart-table-details"><summary>View numbers as a table</summary><div class="goals-table-wrap" id="mc-chart-table"></div></details>
+                  <p class="report-card__commentary" id="mc-commentary"></p>
+                </article>
 
-            <article class="report-card">
-              <div class="report-card__head">
-                <div>
-                  <p class="report-card__eyebrow">06 · Next Moves</p>
-                  <h3>Prioritized action plan</h3>
-                </div>
-                <span class="report-badge" id="narrative-source-badge">Planning summary</span>
+                <article class="report-card">
+                  <div class="report-card__head">
+                    <div>
+                      <p class="report-card__eyebrow">Long-life check</p>
+                      <h3>Planning for a life to 100</h3>
+                    </div>
+                  </div>
+                  <div class="longevity-panel" id="longevity-panel"></div>
+                  <p class="report-card__commentary" id="longevity-commentary"></p>
+                </article>
               </div>
-              <ol class="action-plan" id="action-plan"></ol>
-            </article>
+            </div>
 
-            <div class="report-assumptions" id="report-assumptions"></div>
-            <p class="report-disclaimer">Educational planning estimate based on the profile and milestone timeline you approved. Projections vary with real returns, taxes, inflation, and life changes; this is not personalized financial, investment, or insurance advice.</p>
+            <div class="report-tabpanel" role="tabpanel" id="tab-protection" aria-labelledby="tab-btn-protection" data-report-panel="protection" hidden>
+              <article class="report-card">
+                <div class="report-card__head">
+                  <div>
+                    <p class="report-card__eyebrow">Safety net</p>
+                    <h3>Your safety net &amp; insurance</h3>
+                  </div>
+                </div>
+                <div class="adequacy-grid" id="adequacy-grid"></div>
+              </article>
+            </div>
+
+            <div class="report-tabpanel" role="tabpanel" id="tab-assumptions" aria-labelledby="tab-btn-assumptions" data-report-panel="assumptions" hidden>
+              <article class="report-card">
+                <div class="report-card__head">
+                  <div>
+                    <p class="report-card__eyebrow">Your savings mix</p>
+                    <h3>How your investments may change over time</h3>
+                  </div>
+                  <div class="chart-legend">
+                    <span class="legend-item legend-item--equity">Equity</span>
+                    <span class="legend-item legend-item--debt">Debt</span>
+                    <span class="legend-item legend-item--cash">Cash</span>
+                  </div>
+                </div>
+                <div class="glide-snapshots" id="glide-snapshots"></div>
+                <div class="chart-wrap" id="glide-chart-wrap"></div>
+                <p class="chart-summary" id="glide-chart-summary"></p>
+                <details class="chart-table-details"><summary>View numbers as a table</summary><div class="goals-table-wrap" id="glide-chart-table"></div></details>
+                <p class="report-card__commentary" id="allocation-commentary"></p>
+              </article>
+              <div class="report-assumptions" id="report-assumptions"></div>
+              <p class="report-disclaimer">Educational planning estimate based on the profile and milestone timeline you confirmed. Actual outcomes vary with returns, taxes, inflation, and life changes; this is not personalized financial, investment, or insurance advice.</p>
+            </div>
           </section>
         </div>
       </section>

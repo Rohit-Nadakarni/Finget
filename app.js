@@ -604,7 +604,10 @@ function restoreDraft(draft) {
   updateCount();
   renderAllTimelineViews();
   if (currentEvents.length || lastReportPayload) lifeMap.hidden = false;
-  if (lastReportPayload) window.FinGetReport?.renderFullReport(lastReportPayload);
+  if (lastReportPayload) {
+    window.FinGetReport?.renderFullReport(lastReportPayload);
+    initWhatIfPanel(lastReportPayload);
+  }
   updateStoryChips(currentProfile);
   const restoredStep = FLOW_STEPS.includes(draft.flowStep) && (draft.flowStep !== 'plan' || lastReportPayload)
     ? draft.flowStep
@@ -2571,6 +2574,11 @@ async function generateRetirementReport() {
   }
 
   setApproveBusy(true, 'Preparing your retirement plan…');
+  const skeleton = document.querySelector('#report-skeleton');
+  if (skeleton) {
+    setFlowStep('plan');
+    skeleton.hidden = false;
+  }
   try {
     const response = await fetch('/api/report', {
       method: 'POST',
@@ -2595,17 +2603,21 @@ async function generateRetirementReport() {
     }
 
     const result = await response.json();
+    if (skeleton) skeleton.hidden = true;
     lastReportPayload = result;
     currentProfile = result.profile || currentProfile;
     renderProfileSnapshot();
     renderConfirmationPanel();
     window.FinGetReport?.renderFullReport(result);
+    initWhatIfPanel(result);
+    selectReportTab('overview');
     if (approveHint) {
       approveHint.textContent = 'Report generated from your confirmed values. Edit any input or goal above and click Confirm to recalculate.';
     }
     setApproveBusy(false, 'Report ready below.');
     setFlowStep('plan');
   } catch (error) {
+    if (skeleton) skeleton.hidden = true;
     setApproveBusy(false, error.message || 'Could not generate the report. Please try again.');
     if (reportStatus) reportStatus.dataset.state = 'error';
   }
@@ -2741,6 +2753,195 @@ try {
   if (draftStatus) draftStatus.textContent = 'This browser could not restore a draft from this device.';
 }
 
+// --- Phase 3: Report Tabs, Action Jump Buttons & "What if?" Web Worker ---
+const reportTabButtons = Array.from(document.querySelectorAll('[data-report-tab]'));
+const reportTabPanels = Array.from(document.querySelectorAll('[data-report-panel]'));
+
+function selectReportTab(tabName) {
+  reportTabButtons.forEach((btn) => {
+    const active = btn.dataset.reportTab === tabName;
+    btn.setAttribute('aria-selected', String(active));
+    btn.setAttribute('tabindex', active ? '0' : '-1');
+  });
+  reportTabPanels.forEach((panel) => {
+    panel.hidden = panel.dataset.reportPanel !== tabName;
+  });
+}
+
+reportTabButtons.forEach((btn, idx) => {
+  btn.addEventListener('click', () => selectReportTab(btn.dataset.reportTab));
+  btn.addEventListener('keydown', (e) => {
+    let target = null;
+    if (e.key === 'ArrowRight') target = reportTabButtons[(idx + 1) % reportTabButtons.length];
+    else if (e.key === 'ArrowLeft') target = reportTabButtons[(idx - 1 + reportTabButtons.length) % reportTabButtons.length];
+    else if (e.key === 'Home') target = reportTabButtons[0];
+    else if (e.key === 'End') target = reportTabButtons[reportTabButtons.length - 1];
+    if (target) {
+      e.preventDefault();
+      target.focus();
+      selectReportTab(target.dataset.reportTab);
+    }
+  });
+});
+
+document.querySelector('#action-plan')?.addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-action-jump]');
+  if (!btn) return;
+  const target = btn.dataset.actionJump;
+  if (target === 'map') {
+    setFlowStep('map');
+  } else if (target === 'check') {
+    setFlowStep('check');
+  } else if (target === 'protection') {
+    selectReportTab('protection');
+    document.querySelector('#tab-protection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else if (target === 'whatif') {
+    selectReportTab('overview');
+    document.querySelector('#whatif-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+});
+
+let whatIfWorker = null;
+let whatIfRequestId = 0;
+let whatIfDebounce = null;
+let whatIfBaseReport = null;
+let whatIfBasePayload = null;
+
+function renderWhatIfCompare(baseReport, nextReport) {
+  const container = document.querySelector('#whatif-compare');
+  if (!container || !baseReport) return;
+  const c = baseReport.assumptions.currency;
+  const fmt = (n) => (window.FinGetReport ? window.FinGetReport.formatMoney(n, c) : String(n));
+  const after = nextReport || baseReport;
+  const rows = [
+    ['Freedom Age', baseReport.freedom?.freedomAge ?? 'Over 75', after.freedom?.freedomAge ?? 'Over 75'],
+    ['Plan funded', `${Number(baseReport.metrics.fundedPct ?? baseReport.metrics.readinessScore).toFixed(1)}%`, `${Number(after.metrics.fundedPct ?? after.metrics.readinessScore).toFixed(1)}%`],
+    ['Safe monthly spend', `${fmt(baseReport.freedom?.safeMonthlySpend || 0)}/mo`, `${fmt(after.freedom?.safeMonthlySpend || 0)}/mo`],
+    ['Chance lasts to 95', `${baseReport.monteCarlo.probability95}%`, `${after.monteCarlo.probability95}%`],
+  ];
+  container.replaceChildren();
+  rows.forEach(([label, beforeVal, afterVal]) => {
+    const card = document.createElement('div');
+    card.className = 'whatif-metric';
+    const lbl = document.createElement('span');
+    lbl.textContent = label;
+    const strong = document.createElement('strong');
+    strong.textContent = String(afterVal);
+    const small = document.createElement('small');
+    small.textContent = beforeVal === afterVal ? 'Unchanged' : `Was ${beforeVal}`;
+    card.append(lbl, strong, small);
+    container.append(card);
+  });
+}
+
+function runWhatIfUpdate() {
+  if (!whatIfBasePayload || !whatIfBaseReport) return;
+  const rSlider = document.querySelector('#whatif-retire');
+  const iSlider = document.querySelector('#whatif-invest');
+  const sSlider = document.querySelector('#whatif-spend');
+  const statusEl = document.querySelector('#whatif-status');
+  const c = whatIfBaseReport.assumptions.currency;
+  const fmt = (n) => (window.FinGetReport ? window.FinGetReport.formatMoney(n, c) : String(n));
+
+  const nextR = Number(rSlider.value);
+  const nextInvest = Number(iSlider.value);
+  const nextSpend = Number(sSlider.value);
+
+  document.querySelector('#whatif-retire-val').textContent = String(nextR);
+  document.querySelector('#whatif-invest-val').textContent = `${fmt(nextInvest)}/mo`;
+  document.querySelector('#whatif-spend-val').textContent = `${fmt(nextSpend)}/mo`;
+
+  if (statusEl) statusEl.textContent = 'Updating…';
+  clearTimeout(whatIfDebounce);
+  whatIfDebounce = setTimeout(() => {
+    if (!whatIfWorker && typeof Worker !== 'undefined') {
+      try {
+        whatIfWorker = new Worker('./mc-worker.js', { type: 'module' });
+        whatIfWorker.addEventListener('message', (evt) => {
+          const { requestId, ok, report, error } = evt.data || {};
+          if (requestId !== whatIfRequestId) return;
+          if (ok && report) {
+            renderWhatIfCompare(whatIfBaseReport, report);
+            if (statusEl) statusEl.textContent = 'Updated';
+          } else if (statusEl) {
+            statusEl.textContent = error || 'Could not update';
+          }
+        });
+      } catch {
+        whatIfWorker = null;
+      }
+    }
+    if (!whatIfWorker) {
+      if (statusEl) statusEl.textContent = 'Live preview unavailable in this browser.';
+      return;
+    }
+    const reqId = ++whatIfRequestId;
+    const baseProfile = whatIfBasePayload.profile || whatIfBaseReport.confirmedProfile;
+    const nextPlanEnd = Math.max(Number(baseProfile.plan_end_age || whatIfBaseReport.inputs.planEndAge || 95), nextR + 1);
+    whatIfWorker.postMessage({
+      requestId: reqId,
+      payload: {
+        planYear: whatIfBaseReport.planYear || new Date().getFullYear(),
+        profile: {
+          ...baseProfile,
+          target_retirement_age: nextR,
+          plan_end_age: nextPlanEnd,
+          monthly_investment: nextInvest,
+          monthly_expenses: nextSpend,
+        },
+        events: whatIfBasePayload.events || whatIfBaseReport.goalPlans || [],
+        assumptions: whatIfBasePayload.assumptions || whatIfBaseReport.assumptions,
+      },
+    });
+  }, 140);
+}
+
+function initWhatIfPanel(payload) {
+  const panel = document.querySelector('#whatif-panel');
+  if (!panel || !payload?.report) return;
+  whatIfBasePayload = payload;
+  whatIfBaseReport = payload.report;
+  const r = payload.report;
+  const c = r.assumptions.currency;
+  const fmt = (n) => (window.FinGetReport ? window.FinGetReport.formatMoney(n, c) : String(n));
+
+  const rSlider = document.querySelector('#whatif-retire');
+  const iSlider = document.querySelector('#whatif-invest');
+  const sSlider = document.querySelector('#whatif-spend');
+  const minR = Math.max(20, (r.inputs.currentAge || 25) + 1);
+  rSlider.min = String(minR);
+  rSlider.max = '75';
+  rSlider.value = String(Math.min(75, Math.max(minR, r.inputs.retireAge)));
+
+  const investMax = Math.max(r.inputs.monthlyInvestment * 3, r.inputs.monthlyIncome * 1.2, 200_000);
+  iSlider.min = '0';
+  iSlider.max = String(Math.round(investMax / 5000) * 5000);
+  iSlider.step = String(c === 'INR' ? 5000 : 100);
+  iSlider.value = String(r.inputs.monthlyInvestment);
+
+  const spendMax = Math.max(r.inputs.monthlyExpenses * 2, r.inputs.monthlyIncome * 1.2, 200_000);
+  sSlider.min = '0';
+  sSlider.max = String(Math.round(spendMax / 5000) * 5000);
+  sSlider.step = String(c === 'INR' ? 5000 : 100);
+  sSlider.value = String(r.inputs.monthlyExpenses);
+
+  document.querySelector('#whatif-retire-val').textContent = rSlider.value;
+  document.querySelector('#whatif-invest-val').textContent = `${fmt(Number(iSlider.value))}/mo`;
+  document.querySelector('#whatif-spend-val').textContent = `${fmt(Number(sSlider.value))}/mo`;
+  const statusEl = document.querySelector('#whatif-status');
+  if (statusEl) statusEl.textContent = '';
+
+  renderWhatIfCompare(r, r);
+  panel.hidden = false;
+}
+
+['#whatif-retire', '#whatif-invest', '#whatif-spend'].forEach((sel) => {
+  document.querySelector(sel)?.addEventListener('input', runWhatIfUpdate);
+});
+document.querySelector('#whatif-reset-btn')?.addEventListener('click', () => {
+  if (whatIfBasePayload) initWhatIfPanel(whatIfBasePayload);
+});
+
 // Restore the signed-in user's most recently generated report on page reload.
 fetch('/api/report')
   .then(async (response) => {
@@ -2755,6 +2956,7 @@ fetch('/api/report')
     applyProfileToInputs(currentProfile);
     renderProfileSnapshot();
     window.FinGetReport?.renderFullReport(saved);
-    if (approveHint) approveHint.textContent = 'Your latest report is saved. Edit your timeline and click Approve to replace it with an updated report.';
+    initWhatIfPanel(saved);
+    if (approveHint) approveHint.textContent = 'Your latest report is saved. Edit your timeline and click Confirm to replace it with an updated report.';
   })
   .catch(() => {});

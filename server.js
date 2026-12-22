@@ -949,7 +949,7 @@ async function serveStatic(request, response) {
     response.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Bad request');
     return;
   }
-  if (relative.split('/').some((part) => part.startsWith('.')) || relative === 'server.js' || relative === 'finance.js' || relative === 'pdf.js') {
+  if (relative.split('/').some((part) => part.startsWith('.')) || relative === 'server.js' || relative === 'pdf.js') {
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
     return;
   }

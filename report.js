@@ -427,6 +427,35 @@
     });
     svg.append(hitRect);
 
+    // Accessible text summary + collapsible data table for trajectory chart
+    const corpusSummaryEl = document.querySelector('#corpus-chart-summary');
+    if (corpusSummaryEl) {
+      const baseP = report.scenarios.base.projectedCorpus;
+      const baseC = report.scenarios.base.requiredCorpus;
+      const depTxt = report.scenarios.base.depletionAge === null ? 'lasts past age 100' : `runs out around age ${report.scenarios.base.depletionAge}`;
+      corpusSummaryEl.textContent = `Summary: At age ${report.inputs.retireAge}, the typical path projects ${formatMoney(baseP, c)} against ${formatMoney(baseC, c)} needed (${unitLabel(c, 'future')}), and ${depTxt}.`;
+    }
+    const corpusTableEl = document.querySelector('#corpus-chart-table');
+    if (corpusTableEl) {
+      const rows = baseS.filter((pt, idx) => idx === 0 || pt.age === report.inputs.retireAge || pt.age % 10 === 0 || idx === baseS.length - 1);
+      const tbl = document.createElement('table');
+      tbl.className = 'goals-table';
+      tbl.innerHTML = '<thead><tr><th>Age</th><th>Best</th><th>Base</th><th>Worst</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      rows.forEach((pt) => {
+        const i = baseS.indexOf(pt);
+        const tr = document.createElement('tr');
+        [pt.age, formatMoney(bestS[i].corpus, c), formatMoney(pt.corpus, c), formatMoney(worstS[i].corpus, c)].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = String(val);
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+      tbl.append(tbody);
+      corpusTableEl.replaceChildren(tbl);
+    }
+
     container.append(svg, tooltip);
   }
 
@@ -520,6 +549,30 @@
     cap.textContent = 'Wide range, likely range, and typical path';
     svg.append(cap);
     chartEl.append(svg);
+
+    const mcSumEl = document.querySelector('#mc-chart-summary');
+    if (mcSumEl) {
+      mcSumEl.textContent = `Summary: You have a ${mc.probability90}% chance your money lasts to age 90, ${mc.probability95}% to age 95, and ${mc.probability100}% to age 100.`;
+    }
+    const mcTblEl = document.querySelector('#mc-chart-table');
+    if (mcTblEl) {
+      const rows = bands.filter((b, idx) => idx === 0 || b.age === report.inputs.retireAge || b.age % 10 === 0 || idx === bands.length - 1);
+      const tbl = document.createElement('table');
+      tbl.className = 'goals-table';
+      tbl.innerHTML = '<thead><tr><th>Age</th><th>Low range</th><th>Typical path</th><th>High range</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      rows.forEach((b) => {
+        const tr = document.createElement('tr');
+        [b.age, formatMoney(b.p10, c), formatMoney(b.p50, c), formatMoney(b.p90, c)].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = String(val);
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+      tbl.append(tbody);
+      mcTblEl.replaceChildren(tbl);
+    }
   }
 
   function renderLongevity(report, container) {
@@ -696,29 +749,119 @@
     svg.append(rl);
 
     chartEl.append(svg);
+
+    const glideSumEl = document.querySelector('#glide-chart-summary');
+    if (glideSumEl) {
+      glideSumEl.textContent = `Summary: Equity tapers from ${today.equity}% at age ${today.age} to ${atRetire.equity}% at age ${atRetire.age} and ${late.equity}% by age ${late.age}.`;
+    }
+    const glideTblEl = document.querySelector('#glide-chart-table');
+    if (glideTblEl) {
+      const rows = gp.filter((g, idx) => idx === 0 || g.age === report.inputs.retireAge || g.age % 10 === 0 || idx === gp.length - 1);
+      const tbl = document.createElement('table');
+      tbl.className = 'goals-table';
+      tbl.innerHTML = '<thead><tr><th>Age</th><th>Equity</th><th>Debt</th><th>Cash</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      rows.forEach((g) => {
+        const tr = document.createElement('tr');
+        [g.age, `${g.equity}%`, `${g.debt}%`, `${g.cash}%`].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = String(val);
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+      tbl.append(tbody);
+      glideTblEl.replaceChildren(tbl);
+    }
+  }
+
+  function renderAnswerFirst(report, narrative, actionListEl) {
+    const c = report.assumptions.currency;
+    const todayLbl = unitLabel(c, 'today');
+    const futureLbl = unitLabel(c, 'future');
+    const m = report.metrics;
+    const f = report.freedom;
+    const trackEl = document.querySelector('#answer-track');
+    if (trackEl) {
+      if (f?.freedomAge !== null && f?.freedomAge !== undefined) {
+        trackEl.textContent = f.freedomAge <= f.targetRetirementAge
+          ? `Yes — you can retire at ${f.freedomAge}. You wanted ${f.targetRetirementAge}.`
+          : `Not quite yet — you can retire at ${f.freedomAge}. You wanted ${f.targetRetirementAge}.`;
+      } else {
+        trackEl.textContent = f?.headline || 'Not yet funded through age 95 with these numbers.';
+      }
+    }
+
+    const reasonsEl = document.querySelector('#answer-reasons');
+    if (reasonsEl) {
+      const candidates = [];
+      const wa = report.scenarios.worst?.affordability;
+      if (m.fundingGap > 0) {
+        candidates.push({ score: 100, text: `Shortfall of ${formatMoney(m.fundingGap, c)} (${futureLbl}) by age ${report.inputs.retireAge}.` });
+      }
+      if (wa && !wa.affordable) {
+        candidates.push({ score: 95, text: `In tougher markets, saving an extra ${formatMoney(wa.extraMonthlySaving, c)}/mo exceeds your ${formatMoney(wa.surplus, c)}/mo surplus.` });
+      }
+      if (report.inputs.goalsTotalToday > 0) {
+        candidates.push({ score: 85, text: `Planned goals total ${formatMoney(report.inputs.goalsTotalToday, c)} (${todayLbl}) before growth.` });
+      }
+      if (report.adequacy.emergency.months !== null && report.adequacy.emergency.months < 6) {
+        candidates.push({ score: 75, text: `Emergency cash covers ${report.adequacy.emergency.months} months of bills (aim for 6 to 12).` });
+      }
+      if (m.fundingGap <= 0) {
+        candidates.push({ score: 70, text: `Typical path projects ${formatMoney(Math.abs(m.fundingGap), c)} above your ${formatMoney(m.requiredCorpus, c)} target (${futureLbl}).` });
+      }
+      if (f?.safeMonthlySpend !== undefined) {
+        candidates.push({ score: 65, text: `At age ${report.inputs.retireAge}, safe spending is about ${formatMoney(f.safeMonthlySpend, c)}/mo (${todayLbl}).` });
+      }
+      candidates.sort((a, b) => b.score - a.score);
+      reasonsEl.replaceChildren();
+      candidates.slice(0, 2).forEach((item) => {
+        const li = document.createElement('li');
+        li.textContent = item.text;
+        reasonsEl.append(li);
+      });
+    }
+
+    if (actionListEl) {
+      actionListEl.replaceChildren();
+      const rawActions = Array.isArray(narrative?.action_plan) ? narrative.action_plan.slice(0, 3) : [];
+      const fallbackActions = rawActions.length ? rawActions : [
+        { title: 'Test changing retirement age or investing', detail: 'Use What if? below to compare outcomes side by side.', target: 'whatif', button: 'Try What if?' },
+        { title: 'Review planned goals', detail: 'Check dates and costs on your life map.', target: 'map', button: 'Edit goals' },
+        { title: 'Check safety net and cover', detail: 'Confirm emergency cash and insurance cover.', target: 'protection', button: 'Open Protection' },
+      ];
+      fallbackActions.forEach((act, idx) => {
+        const li = document.createElement('li');
+        const body = document.createElement('div');
+        const st = document.createElement('strong');
+        st.textContent = act.title;
+        const p = document.createElement('p');
+        p.textContent = act.detail;
+        body.append(st, p);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'action-jump-btn';
+        const txt = `${act.title} ${act.detail}`.toLowerCase();
+        if (act.target === 'protection' || /emergency|insurance|cover|health|life/.test(txt)) {
+          btn.textContent = act.button || 'Update cover';
+          btn.dataset.actionJump = 'protection';
+        } else if (act.target === 'map' || /goal|milestone|timeline/.test(txt)) {
+          btn.textContent = act.button || 'Edit goals';
+          btn.dataset.actionJump = 'map';
+        } else {
+          btn.textContent = act.button || (idx === 0 ? 'Try What if?' : 'Adjust details');
+          btn.dataset.actionJump = idx === 0 ? 'whatif' : 'check';
+        }
+
+        li.append(body, btn);
+        actionListEl.append(li);
+      });
+    }
   }
 
   function renderActionPlan(narrative, listEl, badgeEl) {
-    if (!listEl) return;
-    listEl.replaceChildren();
-    const actions = Array.isArray(narrative?.action_plan) ? narrative.action_plan : [];
-    actions.forEach((act) => {
-      const li = document.createElement('li');
-      const body = document.createElement('div');
-      const st = document.createElement('strong');
-      st.textContent = act.title;
-      const p = document.createElement('p');
-      p.textContent = act.detail;
-      body.append(st, p);
-
-      const tag = document.createElement('span');
-      const pr = act.priority === 'high' ? 'gap' : act.priority === 'medium' ? 'partial' : 'strong';
-      tag.className = `status-tag status-tag--${pr}`;
-      tag.textContent = act.priority || 'medium';
-
-      li.append(body, tag);
-      listEl.append(li);
-    });
     if (badgeEl) {
       badgeEl.textContent = 'Planning summary';
     }
@@ -755,11 +898,14 @@
     document.querySelector('#longevity-commentary').textContent = narrative?.longevity_commentary || '';
     document.querySelector('#allocation-commentary').textContent = narrative?.allocation_commentary || '';
 
+    renderAnswerFirst(report, narrative, document.querySelector('#action-plan'));
     renderFreedomBanner(report);
     renderReadinessGauge(report.metrics.fundedPct ?? report.metrics.readinessScore, document.querySelector('#report-gauge-card'), report.inputs.planEndAge || 95);
     renderKpis(report, document.querySelector('#report-kpis'));
     renderScenarioStrip(report, document.querySelector('#scenario-strip'));
     renderGoalsTable(report);
+    const goalsEmpty = document.querySelector('#goals-empty');
+    if (goalsEmpty) goalsEmpty.hidden = Array.isArray(report.goalPlans) && report.goalPlans.length > 0;
     renderCorpusChart(report, document.querySelector('#corpus-chart-wrap'));
     renderMonteCarlo(report, document.querySelector('#mc-summary'), document.querySelector('#mc-chart-wrap'));
     renderLongevity(report, document.querySelector('#longevity-panel'));
@@ -769,7 +915,6 @@
     renderAssumptions(report, document.querySelector('#report-assumptions'));
 
     section.hidden = false;
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   window.FinGetReport = {
