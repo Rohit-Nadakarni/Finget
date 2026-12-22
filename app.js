@@ -165,6 +165,7 @@ function prepareFlowPanels() {
   lifeMap.insertBefore(checkFlowPanel, lifeMapHeading);
   checkFlowPanel.append(profileSnapshot, confirmationPanel);
   if (profileDrawer) {
+    profileDrawer.open = true;
     const assumptionsDrawer = document.querySelector('#assumptions-drawer');
     confirmationPanel.insertBefore(profileDrawer, assumptionsDrawer);
   }
@@ -713,7 +714,6 @@ document.querySelectorAll('[data-story-chip]').forEach((chip) => {
   });
 });
 
-document.querySelector('#choose-speak')?.addEventListener('click', () => micButton?.click());
 document.querySelector('#choose-type')?.addEventListener('click', () => story?.focus());
 document.querySelector('#try-example')?.addEventListener('click', () => {
   story.value = 'I’m 42 and hope to retire at 60 in Pune. I take home ₹3 lakh a month, spend about ₹1 lakh, and invest ₹50,000 each month. I have ₹50 lakh in savings and prefer a balanced approach. I’d like to scale back a little and make time for travel and family.';
@@ -739,6 +739,103 @@ riskButtons.forEach((btn) => {
   });
 });
 
+const undoToast = document.querySelector('#undo-toast');
+const undoToastText = document.querySelector('#undo-toast-text');
+const undoToastBtn = document.querySelector('#undo-toast-btn');
+let undoAction = null;
+let undoTimer;
+
+function showUndo(message, onUndo) {
+  if (!undoToast || !undoToastText || !undoToastBtn) return;
+  clearTimeout(undoTimer);
+  undoAction = onUndo;
+  undoToastText.textContent = message;
+  undoToast.hidden = false;
+  undoTimer = setTimeout(() => {
+    undoToast.hidden = true;
+    undoAction = null;
+  }, 8000);
+}
+
+undoToastBtn?.addEventListener('click', () => {
+  clearTimeout(undoTimer);
+  undoToast.hidden = true;
+  if (undoAction) {
+    const fn = undoAction;
+    undoAction = null;
+    fn();
+  }
+});
+
+// Close any open More menu when clicking outside or pressing Escape
+document.addEventListener('click', (event) => {
+  document.querySelectorAll('.more-menu[open]').forEach((menu) => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    document.querySelectorAll('.more-menu[open]').forEach((menu) => { menu.open = false; });
+  }
+});
+
+function setFieldError(input, message) {
+  if (!input) return;
+  const host = input.closest('.profile-field');
+  if (!host) return;
+  let errEl = host.querySelector('.field-error');
+  if (!errEl) {
+    errEl = document.createElement('small');
+    errEl.className = 'field-error';
+    errEl.id = `${input.id || 'field'}-err`;
+    errEl.setAttribute('role', 'alert');
+    host.append(errEl);
+  }
+  errEl.textContent = message || '';
+  const moneyWrap = input.closest('.money-input');
+  if (message) {
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', errEl.id);
+    if (moneyWrap) moneyWrap.dataset.invalid = 'true';
+  } else {
+    input.removeAttribute('aria-invalid');
+    if (moneyWrap) delete moneyWrap.dataset.invalid;
+  }
+}
+
+function validateFieldOnBlur(input) {
+  if (!input) return;
+  const raw = input.value.trim();
+  if (!raw) {
+    setFieldError(input, '');
+    return;
+  }
+  if (input === profileAgeInput) {
+    const n = Number(raw);
+    setFieldError(input, !Number.isInteger(n) || n < 1 || n > 119 ? 'Enter a whole age between 1 and 119.' : '');
+  } else if (input === profileRetireAgeInput) {
+    const n = Number(raw);
+    const cur = Number(profileAgeInput?.value);
+    if (!Number.isInteger(n) || n < 2 || n > 119) setFieldError(input, 'Enter a whole age between 2 and 119.');
+    else if (Number.isFinite(cur) && cur > 0 && n <= cur) setFieldError(input, 'Retirement age needs to be later than your current age.');
+    else setFieldError(input, '');
+  } else if (input === profilePlanEndAgeInput) {
+    const n = Number(raw);
+    const ret = Number(profileRetireAgeInput?.value);
+    if (!Number.isInteger(n) || n < 40 || n > 120) setFieldError(input, 'Enter an age between 40 and 120.');
+    else if (Number.isFinite(ret) && ret > 0 && n <= ret) setFieldError(input, 'Plan-through age must be later than your retirement age.');
+    else setFieldError(input, '');
+  } else if (input === profileStepUpInput) {
+    const n = Number(raw);
+    setFieldError(input, !Number.isFinite(n) || n < 0 || n > 50 ? 'Enter a yearly percentage from 0 to 50.' : '');
+  } else if (input.dataset.money) {
+    const amount = parseNumericCost(raw);
+    if (amount === null) setFieldError(input, 'We couldn’t read that amount — try 50,000 or 4 lakh.');
+    else if (amount < 0) setFieldError(input, 'Please enter 0 or more.');
+    else setFieldError(input, '');
+  }
+}
+
 [
   profileAgeInput, profileRetireAgeInput, profilePlanEndAgeInput,
   profileIncomeInput, profileExpensesInput, profileInvestmentInput,
@@ -746,8 +843,12 @@ riskButtons.forEach((btn) => {
   profilePlaceInput, profileCurrencyInput, profileEmergencyInput,
   profileHealthCoverInput, profileLifeCoverInput,
 ].forEach((input) => {
-  input?.addEventListener('input', () => renderConfirmationPanel());
+  input?.addEventListener('input', () => {
+    if (input.getAttribute('aria-invalid') === 'true') validateFieldOnBlur(input);
+    renderConfirmationPanel();
+  });
   input?.addEventListener('change', () => renderConfirmationPanel());
+  input?.addEventListener('blur', () => validateFieldOnBlur(input));
 });
 
 function renderDynamicLists() {
@@ -755,6 +856,7 @@ function renderDynamicLists() {
     const el = document.createElement('input');
     el.type = type;
     el.placeholder = placeholder;
+    el.setAttribute('aria-label', placeholder);
     el.value = value ?? '';
     Object.entries(extra).forEach(([k, v]) => el.setAttribute(k, String(v)));
     el.addEventListener('input', () => {
@@ -787,7 +889,14 @@ function renderDynamicLists() {
         mkInput('text', 'Monthly loan payment', loan.monthly_emi, (v) => { loan.monthly_emi = v; }),
         mkInput('number', 'End year', loan.end_year, (v) => { loan.end_year = v ? Math.round(Number(v)) : null; }),
         mkInput('text', 'Outstanding (opt)', loan.outstanding_principal, (v) => { loan.outstanding_principal = v; }),
-        mkRemove(() => { loansState.splice(idx, 1); }),
+        mkRemove(() => {
+          const [removed] = loansState.splice(idx, 1);
+          showUndo(`Removed loan "${removed.name || 'Loan'}".`, () => {
+            loansState.splice(idx, 0, removed);
+            renderDynamicLists();
+            renderConfirmationPanel();
+          });
+        }),
       );
       loansListEl.append(row);
     });
@@ -804,7 +913,14 @@ function renderDynamicLists() {
         mkInput('number', 'Rate %', asset.rate_pct, (v) => { asset.rate_pct = v === '' ? null : Number(v); }, { step: '0.1' }),
         mkInput('number', 'Available year', asset.available_year, (v) => { asset.available_year = v ? Math.round(Number(v)) : null; }),
         mkInput('text', 'Monthly contrib', asset.monthly_contribution, (v) => { asset.monthly_contribution = v; }),
-        mkRemove(() => { lockInState.splice(idx, 1); }),
+        mkRemove(() => {
+          const [removed] = lockInState.splice(idx, 1);
+          showUndo(`Removed "${removed.name || removed.type || 'Locked asset'}".`, () => {
+            lockInState.splice(idx, 0, removed);
+            renderDynamicLists();
+            renderConfirmationPanel();
+          });
+        }),
       );
       lockinListEl.append(row);
     });
@@ -833,7 +949,14 @@ function renderDynamicLists() {
         mkInput('number', 'Start year', inc.start_year, (v) => { inc.start_year = v ? Math.round(Number(v)) : null; }),
         mkInput('number', 'End year (opt)', inc.end_year, (v) => { inc.end_year = v ? Math.round(Number(v)) : null; }),
         inflSelect,
-        mkRemove(() => { otherIncomeState.splice(idx, 1); }),
+        mkRemove(() => {
+          const [removed] = otherIncomeState.splice(idx, 1);
+          showUndo(`Removed "${removed.name || 'Income stream'}".`, () => {
+            otherIncomeState.splice(idx, 0, removed);
+            renderDynamicLists();
+            renderConfirmationPanel();
+          });
+        }),
       );
       otherIncomeListEl.append(row);
     });
@@ -849,7 +972,14 @@ function renderDynamicLists() {
         mkInput('number', 'Age', dep.age, (v) => { dep.age = v === '' ? null : Math.round(Number(v)); }),
         mkInput('number', 'Indep. age', dep.independent_age, (v) => { dep.independent_age = v === '' ? null : Math.round(Number(v)); }),
         mkInput('text', 'Monthly exp (today)', dep.monthly_expense_today, (v) => { dep.monthly_expense_today = v; }),
-        mkRemove(() => { dependentsState.splice(idx, 1); }),
+        mkRemove(() => {
+          const [removed] = dependentsState.splice(idx, 1);
+          showUndo(`Removed dependent "${removed.name || 'Dependent'}".`, () => {
+            dependentsState.splice(idx, 0, removed);
+            renderDynamicLists();
+            renderConfirmationPanel();
+          });
+        }),
       );
       dependentsListEl.append(row);
     });
@@ -1016,21 +1146,72 @@ function renderConfirmationPanel(extraFollowUps = null) {
 
   if (confirmationFollowups) {
     const missing = window.FinGetReport ? window.FinGetReport.findMissingFields(p) : [];
-    const qs = Array.isArray(extraFollowUps) && extraFollowUps.length
-      ? extraFollowUps
-      : missing.map((k) => ({ field: k, question: NUDGE_META[k]?.label ? `Please provide: ${NUDGE_META[k].label}` : k }));
-    if (qs.length > 0) {
+    if (missing.length > 0) {
       confirmationFollowups.hidden = false;
       confirmationFollowups.replaceChildren();
       const head = document.createElement('strong');
-      head.textContent = 'A few details will help us build your plan:';
-      const ul = document.createElement('ul');
-      qs.forEach((q) => {
-        const li = document.createElement('li');
-        li.textContent = q.question || q;
-        ul.append(li);
+      head.textContent = `${missing.length} quick ${missing.length === 1 ? 'detail' : 'details'} left — fill ${missing.length === 1 ? 'it' : 'them'} right here:`;
+      const grid = document.createElement('div');
+      grid.className = 'missing-inline-grid';
+      const fieldMap = {
+        current_age: profileAgeInput,
+        target_retirement_age: profileRetireAgeInput,
+        monthly_income: profileIncomeInput,
+        monthly_expenses: profileExpensesInput,
+        monthly_investment: profileInvestmentInput,
+        liquid_investments: profileSavingsInput,
+        place: profilePlaceInput,
+        currency: profileCurrencyInput,
+      };
+      missing.forEach((key) => {
+        const meta = NUDGE_META[key];
+        if (!meta) return;
+        const lbl = document.createElement('label');
+        lbl.className = 'profile-field';
+        const cap = document.createElement('span');
+        cap.textContent = meta.label;
+        let ctrl;
+        if (meta.type === 'select') {
+          ctrl = document.createElement('select');
+          meta.options.forEach(([val, txt]) => {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = txt;
+            opt.selected = String(p[key] || '') === val;
+            ctrl.append(opt);
+          });
+          ctrl.addEventListener('change', () => {
+            if (key === 'retirement_style') {
+              selectedStyle = ctrl.value || null;
+              syncToggleButtons(styleButtons, selectedStyle, 'style');
+            } else if (key === 'risk_appetite') {
+              selectedRisk = ctrl.value || null;
+              syncToggleButtons(riskButtons, selectedRisk, 'risk');
+            } else if (fieldMap[key]) {
+              fieldMap[key].value = ctrl.value;
+            }
+            updateAllMoneyFields();
+            renderConfirmationPanel();
+          });
+        } else {
+          ctrl = document.createElement('input');
+          ctrl.type = meta.type;
+          ctrl.placeholder = meta.placeholder || '';
+          if (meta.money) ctrl.inputMode = 'decimal';
+          else if (meta.type === 'number') ctrl.inputMode = 'numeric';
+          ctrl.value = p[key] ?? '';
+          ctrl.addEventListener('change', () => {
+            if (fieldMap[key]) {
+              fieldMap[key].value = ctrl.value;
+              if (meta.money) updateMoneyField(fieldMap[key], { formatOnBlur: true });
+            }
+            renderConfirmationPanel();
+          });
+        }
+        lbl.append(cap, ctrl);
+        grid.append(lbl);
       });
-      confirmationFollowups.append(head, ul);
+      confirmationFollowups.append(head, grid);
     } else {
       confirmationFollowups.hidden = true;
     }
@@ -1404,9 +1585,19 @@ function renderBubbleEditor() {
   deleteBtn.className = 'bubble-editor__delete';
   deleteBtn.textContent = 'Delete event';
   deleteBtn.addEventListener('click', () => {
+    const idx = currentEvents.findIndex((item) => item._id === event._id);
+    const removed = currentEvents[idx];
     currentEvents = currentEvents.filter((item) => item._id !== event._id);
     selectedEventId = currentEvents[0]?._id || null;
     renderAllTimelineViews();
+    if (removed) {
+      showUndo(`Removed "${removed.event || 'life event'}".`, () => {
+        currentEvents.splice(idx, 0, removed);
+        selectedEventId = removed._id;
+        sortEventsChronologically();
+        renderAllTimelineViews();
+      });
+    }
   });
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -1648,9 +1839,19 @@ function renderEvents() {
     remove.textContent = 'Delete';
     remove.setAttribute('aria-label', `Delete ${event.event || `life event ${index + 1}`}`);
     remove.addEventListener('click', () => {
+      const removedIdx = currentEvents.findIndex((entry) => entry._id === event._id);
+      const removed = currentEvents[removedIdx];
       currentEvents = currentEvents.filter((entry) => entry._id !== event._id);
       if (selectedEventId === event._id) selectedEventId = currentEvents[0]?._id || null;
       renderAllTimelineViews();
+      if (removed) {
+        showUndo(`Removed "${removed.event || 'life event'}".`, () => {
+          currentEvents.splice(removedIdx, 0, removed);
+          selectedEventId = removed._id;
+          sortEventsChronologically();
+          renderAllTimelineViews();
+        });
+      }
     });
     heading.append(title, remove);
 
@@ -1955,7 +2156,11 @@ async function analyzeStory(payload, isAudio = false) {
 
 async function startRecording() {
   const signedIn = await window.FinGetAuth?.ensureSignedIn?.();
-  if (!signedIn) return;
+  if (!signedIn) {
+    status.textContent = 'Sign in when ready so we can record and save your story.';
+    status.removeAttribute('data-state');
+    return;
+  }
 
   if (recorder?.state === 'recording') {
     setOverlay('stopping', 'Finishing your recording', 'Your audio will be transcribed and organized next.', 'Finishing…');
@@ -2136,7 +2341,11 @@ form.addEventListener('submit', async (event) => {
   story.removeAttribute('aria-invalid');
   help.textContent = 'Missing values stay blank and we’ll ask before calculating.';
   const signedIn = await window.FinGetAuth?.ensureSignedIn?.();
-  if (!signedIn) return;
+  if (!signedIn) {
+    status.textContent = 'Sign in when ready so we can record and save your story.';
+    status.removeAttribute('data-state');
+    return;
+  }
   analyzeStory(JSON.stringify({ text, profile }), false);
 });
 

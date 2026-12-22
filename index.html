@@ -79,32 +79,15 @@
               <h3>Write it, or say it out loud.</h3>
               <span class="sheet-seal" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 4v40M4 24h40M10 10l28 28m0-28L10 38"/><circle cx="24" cy="24" r="15"/></svg></span>
             </div>
-            <p class="story-sheet__intro">Tell us what life looks like now and what you hope comes next. We’ll help fill in the planning details together.</p>
-            <details class="story-guide">
-              <summary>See examples for each detail</summary>
-              <div class="story-guide__content">
-                <p>These details help shape your plan. Estimates are fine; if you’re unsure of a figure, just say so.</p>
-                <ul>
-                  <li><strong>Age:</strong> your current age, and when you hope to retire</li>
-                  <li><strong>Income:</strong> how you earn and roughly how much you receive</li>
-                  <li><strong>Savings:</strong> how much you have and the types, such as cash savings, a pension, or investments</li>
-                  <li><strong>Expenses:</strong> roughly what you usually spend</li>
-                  <li><strong>Retirement style:</strong> choose “Scale back” for a simpler, lower-spend life or “Double down” for more room for travel, hobbies, and activities</li>
-                  <li><strong>Risk appetite:</strong> choose low (prefer steadier savings), medium (some ups and downs are okay), or high (comfortable with larger ups and downs)</li>
-                  <li><strong>Place:</strong> where you plan to retire and the currency you use</li>
-                  <li>Any people you support, health needs, or big plans that may change your expenses</li>
-                </ul>
-                <p>For example: “I’m [age] and hope to retire in [place]. I earn [amount and currency] a month from [source], have [amount] in [saving types], and spend about [amount] a month. I’d like to [Scale back / Double down] and have a [low / medium / high] risk appetite.”</p>
-              </div>
-            </details>
+            <p class="story-sheet__intro">Share a little about your life now and what comes next — by voice or text.</p>
             <form class="story-form" id="story-form" novalidate>
               <label class="visually-hidden" for="life-story">Tell us about the life you hope to live</label>
               <div class="story-input-choices" aria-label="Choose how to tell your story">
-                <button class="story-input-choice" id="choose-speak" type="button"><span>Speak</span><small>Tell your story aloud</small></button>
+                <button class="story-input-choice" id="mic-button" type="button" aria-label="Speak your story" aria-pressed="false"><span>Speak</span><small>Tell your story aloud</small></button>
                 <button class="story-input-choice is-selected" id="choose-type" type="button" aria-pressed="true"><span>Type</span><small>Write in your own words</small></button>
               </div>
               <div class="story-chip-area">
-                <span class="story-chip-area__label">A few helpful details</span>
+                <span class="story-chip-area__label">Tap a chip to add a helpful detail</span>
                 <div class="story-chips" id="story-chips">
                   <button type="button" class="story-chip" data-story-chip="current_age">Age</button>
                   <button type="button" class="story-chip" data-story-chip="target_retirement_age">Retire at</button>
@@ -118,9 +101,6 @@
               <button class="try-example" id="try-example" type="button">Try an example</button>
               <div class="textarea-wrap">
                 <textarea id="life-story" name="life-story" placeholder="Start with what matters most to you…" aria-describedby="story-help story-status voice-privacy-note"></textarea>
-                <button class="mic-button" id="mic-button" type="button" aria-label="Start audio recording" aria-pressed="false">
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3m-3 0h6"/></svg>
-                </button>
               </div>
               <div class="form-meta"><span id="story-help">Rough amounts are fine. Include your currency and whether each is monthly or yearly.</span><span id="word-count">0 words</span></div>
               <p class="voice-privacy-note" id="voice-privacy-note">Before recording starts: if you speak, ElevenLabs turns your audio into text and Sarvam AI reads that text to find life events. Audio is never saved on this device, and you can edit the words before continuing.</p>
@@ -322,15 +302,15 @@
               <div class="confirm-followups" id="confirmation-followups" hidden></div>
               <details class="assumptions-box" id="assumptions-drawer">
                 <summary>How we calculate</summary>
-                <p class="assumptions-intro">We compare different investment returns and yearly cost increases to show a range of possible outcomes.</p>
+                <p class="assumptions-intro">We test both a typical outlook and a tougher outlook so you can see a realistic range. Adjust any number below if you like.</p>
                 <div class="assumptions-grid">
-                  <label><span>Base return before retirement (%)</span><input id="asm-base-r" type="number" step="0.1" value="10.5"></label>
-                  <label><span>Base return after retirement (%)</span><input id="asm-base-rp" type="number" step="0.1" value="8.5"></label>
-                  <label><span>Base cost increases (%)</span><input id="asm-base-f" type="number" step="0.1" value="6"></label>
-                  <label><span>Lower return before retirement (%)</span><input id="asm-worst-r" type="number" step="0.1" value="8"></label>
-                  <label><span>Lower return after retirement (%)</span><input id="asm-worst-rp" type="number" step="0.1" value="6.6"></label>
-                  <label><span>Higher cost increases (%)</span><input id="asm-worst-f" type="number" step="0.1" value="7.5"></label>
-                  <label><span>Withdrawal tax (%)</span><input id="asm-tax" type="number" step="0.5" min="0" max="98" value="0"></label>
+                  <label><span>Typical growth before retirement (%)</span><input id="asm-base-r" type="number" step="0.1" value="10.5"><small class="assumption-help">Average yearly return while you’re still working.</small></label>
+                  <label><span>Typical growth after retirement (%)</span><input id="asm-base-rp" type="number" step="0.1" value="8.5"><small class="assumption-help">Steadier yearly return once you start withdrawing.</small></label>
+                  <label><span>Typical yearly price rise (%)</span><input id="asm-base-f" type="number" step="0.1" value="6"><small class="assumption-help">How fast everyday living costs climb each year.</small></label>
+                  <label><span>Tougher growth before retirement (%)</span><input id="asm-worst-r" type="number" step="0.1" value="8"><small class="assumption-help">Lower-return stress test during working years.</small></label>
+                  <label><span>Tougher growth after retirement (%)</span><input id="asm-worst-rp" type="number" step="0.1" value="6.6"><small class="assumption-help">Lower-return stress test during retirement years.</small></label>
+                  <label><span>Tougher yearly price rise (%)</span><input id="asm-worst-f" type="number" step="0.1" value="7.5"><small class="assumption-help">Higher-inflation stress test on future bills.</small></label>
+                  <label><span>Tax on withdrawals (%)</span><input id="asm-tax" type="number" step="0.5" min="0" max="98" value="0"><small class="assumption-help">Share set aside for tax when drawing income.</small></label>
                 </div>
               </details>
               <div class="flow-continue-row">
@@ -339,8 +319,8 @@
             </section>
             <div class="approve-bar" id="approve-bar">
               <div class="approve-bar__copy">
-                <strong>Looks right, show my plan</strong>
-                <p id="approve-hint">Review your details and life events. We’ll use them to prepare your retirement plan.</p>
+                <strong>Ready to see your plan?</strong>
+                <p id="approve-hint">Check your goals above. We’ll turn your confirmed details and events into a clear retirement plan.</p>
               </div>
               <button class="submit-button approve-button" id="approve-generate-btn" type="button">
                 <span>Looks right, show my plan</span>
@@ -567,6 +547,10 @@
         </div>
       </div>
     </dialog>
+    <div class="undo-toast" id="undo-toast" role="status" aria-live="polite" hidden>
+      <span id="undo-toast-text"></span>
+      <button type="button" id="undo-toast-btn">Undo</button>
+    </div>
     <script src="./report.js" defer></script>
     <script src="./app.js" defer></script>
     <script src="./clerk-auth.js" defer></script>
