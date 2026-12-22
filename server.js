@@ -3,6 +3,8 @@ import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyToken } from '@clerk/backend';
+import pg from 'pg';
 import {
   computeRetirementReport,
   formatMoney,
@@ -12,18 +14,86 @@ import {
   validatePlanInputs,
 } from './finance.js';
 import { renderReportPdf } from './pdf.js';
+import { createReportStore } from './report-store.js';
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const envFile = resolve(root, '.env');
-if (existsSync(envFile)) {
-  for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
-    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
-    if (!match || process.env[match[1]]) continue;
-    process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
+for (const envFile of [resolve(root, '.env.local'), resolve(root, '.env')]) {
+  if (existsSync(envFile)) {
+    for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+      const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+      if (!match || process.env[match[1]]) continue;
+      process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
+    }
   }
 }
 const port = Number(process.env.PORT || 3000);
+let activePort = port;
 const maxAudioBytes = 15 * 1024 * 1024;
+const database = process.env.DATABASE_URL
+  ? new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } })
+  : null;
+const reportStore = database ? createReportStore(database) : null;
+
+function getClerkPublishableKey() {
+  return process.env.CLERK_PUBLISHABLE_KEY
+    || process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+    || process.env.VITE_CLERK_PUBLISHABLE_KEY
+    || '';
+}
+
+function getAuthorizedParties() {
+  const parties = new Set([
+    `http://localhost:${activePort}`,
+    `http://127.0.0.1:${activePort}`,
+    process.env.APP_ORIGIN,
+    process.env.RENDER_EXTERNAL_URL,
+  ]);
+  return [...parties].filter(Boolean).map((origin) => origin.replace(/\/$/, ''));
+}
+
+function getSessionToken(request) {
+  const authorization = request.headers.authorization || '';
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization)?.[1];
+  if (bearer) return bearer;
+
+  for (const cookie of (request.headers.cookie || '').split(';')) {
+    const separator = cookie.indexOf('=');
+    if (separator < 0 || cookie.slice(0, separator).trim() !== '__session') continue;
+    try {
+      return decodeURIComponent(cookie.slice(separator + 1).trim());
+    } catch {
+      return cookie.slice(separator + 1).trim();
+    }
+  }
+  return '';
+}
+
+async function authenticateApiRequest(request, response) {
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (!secretKey) {
+    sendJson(response, 503, { error: 'Clerk authentication is not configured on this server yet.' });
+    return false;
+  }
+
+  const token = getSessionToken(request);
+  if (!token) {
+    sendJson(response, 401, { error: 'Please sign in to use Fin Get.' });
+    return false;
+  }
+
+  try {
+    const verifiedToken = await verifyToken(token, {
+      secretKey,
+      authorizedParties: getAuthorizedParties(),
+    });
+    if (!verifiedToken?.sub) throw new Error('Missing Clerk user ID');
+    request.clerkUserId = verifiedToken.sub;
+    return true;
+  } catch {
+    sendJson(response, 401, { error: 'Your session has expired. Please sign in again.' });
+    return false;
+  }
+}
 
 const EVENT_TYPES = ['home', 'family', 'health', 'career', 'education', 'travel', 'vehicle', 'other'];
 
@@ -877,13 +947,41 @@ async function generateReport(request, response) {
     }
   }
 
-  sendJson(response, 200, {
+  const payload = {
     profile,
     events: report.goalPlans,
     report,
     narrative,
     narrativeSource,
-  });
+    savedToAccount: false,
+  };
+  if (reportStore && request.clerkUserId) {
+    try {
+      await reportStore.save(request.clerkUserId, payload);
+      payload.savedToAccount = true;
+    } catch {
+      sendJson(response, 503, { error: 'Could not save your retirement report. Please try again.' });
+      return;
+    }
+  }
+  sendJson(response, 200, payload);
+}
+
+async function getSavedReport(request, response) {
+  if (!reportStore || !request.clerkUserId) {
+    sendJson(response, 200, { report: null });
+    return;
+  }
+  try {
+    const saved = await reportStore.get(request.clerkUserId);
+    if (!saved) {
+      sendJson(response, 200, { report: null });
+      return;
+    }
+    sendJson(response, 200, { ...saved.reportPayload, updatedAt: saved.updatedAt });
+  } catch {
+    sendJson(response, 503, { error: 'Could not load your saved retirement report.' });
+  }
 }
 
 async function downloadReportPdf(request, response) {
@@ -938,6 +1036,7 @@ const mimeTypes = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.avif': 'image/avif',
 };
 
 async function serveStatic(request, response) {
@@ -971,10 +1070,24 @@ async function serveStatic(request, response) {
   }
 }
 
-const handleRequest = (request, response) => {
+const handleRequest = async (request, response) => {
   const pathname = new URL(request.url, 'http://localhost').pathname;
   if (request.method === 'GET' && pathname === '/healthz') {
     sendJson(response, 200, { status: 'ok' });
+    return;
+  }
+  if (request.method === 'GET' && pathname === '/api/clerk-config') {
+    const publishableKey = getClerkPublishableKey();
+    if (!publishableKey) {
+      sendJson(response, 503, { error: 'Clerk publishable key is missing from the server environment.' });
+      return;
+    }
+    sendJson(response, 200, { publishableKey });
+    return;
+  }
+  if (pathname.startsWith('/api/') && !(await authenticateApiRequest(request, response))) return;
+  if (request.method === 'GET' && pathname === '/api/report') {
+    await getSavedReport(request, response);
     return;
   }
   if (request.method === 'POST' && pathname === '/api/transcribe') {
@@ -1012,6 +1125,7 @@ function listenAt(candidatePort) {
     process.exitCode = 1;
   });
   server.listen(candidatePort, '0.0.0.0', () => {
+    activePort = candidatePort;
     console.log(`Fin Get is available at http://localhost:${candidatePort}`);
   });
 }
